@@ -16,7 +16,7 @@ func _ready() -> void:
 	var seconds: float = get_meta("seconds", 2.2)
 	modulate.a = 0.0
 	await get_tree().process_frame
-	var vp := get_viewport_rect().size
+	var vp: Vector2 = (get_parent() as Control).size if get_parent() is Control else get_viewport_rect().size
 	var w := minf(size.x, vp.x - 64)
 	size.x = w
 	await get_tree().process_frame
