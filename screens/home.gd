@@ -1,0 +1,226 @@
+extends Control
+## Main menu: daily card, continue, new game, challenge modes.
+
+const DIFF_DESC := {
+	"beginner": "Lots of clues. Learn the basics.",
+	"easy": "Relaxed. Singles are all you need.",
+	"medium": "Needs locked candidates.",
+	"hard": "Needs pairs and triples.",
+	"expert": "Needs X-Wings and XY-Wings.",
+	"master": "Advanced chains. For the brave.",
+}
+
+
+func _ready() -> void:
+	var trophy := UI.icon_button("trophy", "text")
+	trophy.pressed.connect(func(): Sfx.play("tap"); Router.go("achievements"))
+	var store := UI.icon_button("bag", "text")
+	store.pressed.connect(func(): Sfx.play("tap"); Router.go("store"))
+	var content := UI.tab_screen(self, "home", "Sudoku Master", [trophy, store])
+
+	content.add_child(_daily_card())
+	var saved := Store.section("current_game")
+	if saved.has("puzzle"):
+		content.add_child(_continue_card(saved))
+
+	var new_game := UI.button("New Game", "primary", 34, "grid")
+	new_game.custom_minimum_size.y = 112
+	new_game.pressed.connect(func(): Sfx.play("tap"); pick_difficulty("classic"))
+	content.add_child(new_game)
+
+	content.add_child(UI.spacer(4))
+	content.add_child(UI.section_title("Challenges"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 20)
+	grid.add_child(_mode_card("bolt", "Quick Challenge", "20 cells to go", func(): _start({"mode": "quick"})))
+	grid.add_child(_mode_card("timer", "Time Attack", "Beat the clock", func(): pick_difficulty("time_attack")))
+	grid.add_child(_mode_card("shield", "Mistake-free", "One life only", func(): pick_difficulty("mistake_free")))
+	var wk := DateUtil.iso_week_key(DateUtil.today())
+	var wk_done := Store.section("weekly").has(wk)
+	grid.add_child(_mode_card("crown", "Weekly", "Completed ✓" if wk_done else "Expert puzzle",
+		func(): _start({"mode": "weekly", "key": wk})))
+	content.add_child(grid)
+
+	if not Store.section("meta").get("onboarded", false):
+		_show_onboarding.call_deferred()
+
+
+func _show_onboarding() -> void:
+	var ob := preload("res://ui/onboarding.gd").new()
+	Router.show_overlay(ob)
+
+
+func _daily_card() -> Control:
+	var today := DateUtil.today()
+	var done := Store.section("daily").has(today)
+	var p := DateUtil.parts(today)
+	var col := UI.vbox(10)
+	var top := UI.hbox(12)
+	top.add_child(UI.tex("calendar", 40, "accent_text"))
+	var t := UI.label("Daily Challenge", 30, "accent_text", true)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	var streak := Stats.current_daily_streak()
+	if streak > 0:
+		top.add_child(UI.tex("flame", 34, "gold"))
+		top.add_child(UI.label(str(streak), 30, "accent_text", true))
+	col.add_child(top)
+	col.add_child(UI.fit(UI.label("%s %d · %s" % [DateUtil.month_name(p.month), p.day,
+		Stats.DIFF_NAMES[PuzzleBank.daily_difficulty(today)]], 40, "accent_text", true), true))
+	var row := UI.hbox(16)
+	var sub := UI.fit(UI.label("Solved today ✓ Come back tomorrow" if done else "A new puzzle every day", 24, "accent_text"), true)
+	sub.modulate.a = 0.85
+	row.add_child(sub)
+	var play := Button.new()
+	play.text = "Calendar" if done else "Play"
+	play.focus_mode = Control.FOCUS_NONE
+	play.custom_minimum_size = Vector2(170, 76)
+	play.add_theme_font_override("font", Th.font_bold)
+	play.add_theme_font_size_override("font_size", Settings.fs(28))
+	UI._style_button(play, Color.WHITE, Th.c.accent, 38)
+	UI.press_fx(play)
+	play.pressed.connect(func():
+		Sfx.play("tap")
+		if done:
+			Router.reset_to("daily")
+		else:
+			_start({"mode": "daily", "key": today}))
+	row.add_child(play)
+	col.add_child(row)
+	var card := UI.card(col, 32, 28, "accent", 30)
+	var sb: StyleBoxFlat = card.get_theme_stylebox("panel")
+	sb.bg_color = Th.c.accent
+	sb.shadow_color = Color(Th.c.accent, 0.3)
+	sb.shadow_size = 16
+	sb.shadow_offset = Vector2(0, 6)
+	return card
+
+
+func _continue_card(saved: Dictionary) -> Control:
+	var s := GameSession.from_dict(saved)
+	if s == null:
+		return Control.new()
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 150
+	UI._style_button(b, Th.c.surface, Th.c.text, 26)
+	var row := UI.hbox(22)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 28
+	row.offset_right = -24
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon_bg := PanelContainer.new()
+	icon_bg.add_theme_stylebox_override("panel", Th.pad(Th.box(Th.c.bg, 22), 16, 16))
+	icon_bg.add_child(UI.tex("play", 40, "accent"))
+	icon_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon_bg)
+	var col := UI.vbox(6)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(UI.label("Continue", 30, "text", true))
+	col.add_child(UI.fit(UI.label("%s · %s · %s" % [Stats.MODE_NAMES.get(s.mode, ""), Stats.DIFF_NAMES.get(s.difficulty, ""),
+		Stats.fmt_clock(int(s.elapsed))], 23, "muted")))
+	col.add_child(UI.progress_bar(s.progress(), "accent", 10))
+	row.add_child(col)
+	row.add_child(UI.tex("chevron", 34, "faint"))
+	b.add_child(row)
+	UI.press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); Router.go("game", {"resume": true}))
+	return b
+
+
+func _mode_card(icon_name: String, title: String, sub: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 190
+	UI._style_button(b, Th.c.surface, Th.c.text, 26)
+	var col := UI.vbox(6)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 26
+	col.offset_top = 24
+	col.offset_right = -16
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := UI.tex(icon_name, 48, "accent")
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(ic)
+	col.add_child(UI.spacer(6))
+	col.add_child(UI.fit(UI.label(title, 27, "text", true), true))
+	col.add_child(UI.fit(UI.label(sub, 22, "muted"), true))
+	b.add_child(col)
+	UI.press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); cb.call())
+	return b
+
+
+func pick_difficulty(mode: String) -> void:
+	var col := UI.vbox(10)
+	if mode != "classic":
+		col.add_child(UI.wrap_label({"time_attack": "Solve before the timer runs out. Each correct digit adds 5 seconds.",
+			"mistake_free": "A single mistake ends the game. Auto-check is always on."}.get(mode, ""), 24, "muted", HORIZONTAL_ALIGNMENT_CENTER))
+	var sheet_ref := [null]
+	for d in Stats.DIFFICULTIES:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = 104
+		UI._style_button(b, Th.c.surface, Th.c.text, 22)
+		var row := UI.hbox(18)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 26
+		row.offset_right = -22
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(_level_dots(Stats.DIFFICULTIES.find(d)))
+		var t := UI.vbox(0)
+		t.alignment = BoxContainer.ALIGNMENT_CENTER
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_child(UI.fit(UI.label(Stats.DIFF_NAMES[d], 29, "text", true)))
+		t.add_child(UI.fit(UI.label(DIFF_DESC[d], 21, "muted")))
+		row.add_child(t)
+		var best: int = Stats.of(d).best_time
+		if best > 0:
+			var bv := UI.vbox(0)
+			bv.alignment = BoxContainer.ALIGNMENT_CENTER
+			bv.add_child(UI.label("Best", 19, "faint", false, HORIZONTAL_ALIGNMENT_RIGHT))
+			bv.add_child(UI.label(Stats.fmt_time(best), 23, "muted", true, HORIZONTAL_ALIGNMENT_RIGHT))
+			row.add_child(bv)
+		b.add_child(row)
+		UI.press_fx(b)
+		b.pressed.connect(func():
+			Sfx.play("tap")
+			if sheet_ref[0]:
+				sheet_ref[0].close()
+			_start({"mode": mode, "difficulty": d}))
+		col.add_child(b)
+	sheet_ref[0] = Router.sheet(Stats.MODE_NAMES[mode] if mode != "classic" else "Choose difficulty", col)
+
+
+func _level_dots(n: int) -> Control:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
+	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for k in 6:
+		var r := Panel.new()
+		r.custom_minimum_size = Vector2(14, 14)
+		r.add_theme_stylebox_override("panel", Th.box(Th.c.accent if k <= n else Th.c.surface2, 4))
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.add_child(r)
+	return g
+
+
+func _start(params: Dictionary) -> void:
+	var go := func(): Router.go("game", params)
+	if Store.section("current_game").has("puzzle"):
+		Router.confirm("Start a new game?", "Your unfinished puzzle will be lost.", "Start", "Cancel",
+			func(yes):
+				if yes:
+					var s := GameSession.from_dict(Store.section("current_game"))
+					if s and s.started:
+						Stats.record_loss(s.difficulty, s.mode, s.mistakes)
+					Store.set_section("current_game", {})
+					go.call())
+	else:
+		go.call()

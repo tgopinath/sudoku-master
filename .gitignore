@@ -1,0 +1,20 @@
+# Godot
+.godot/
+*.import
+export_credentials.cfg
+
+# Build output
+/build/
+*.apk
+*.aab
+*.idsig
+
+# Signing — never commit. Back these up somewhere safe.
+/keystore/
+
+# Gradle build output (the android/ template itself can be committed)
+/android/build/build/
+/android/build/.gradle/
+
+# Android Gradle template — recreated by tools/export_android.sh
+/android/

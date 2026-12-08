@@ -1,0 +1,273 @@
+extends SceneTree
+## Headless test suite.
+##   godot --headless --path . --script tests/run_tests.gd
+## Exit code 0 = all passed.
+
+var passed := 0
+var failed := 0
+var rng := RandomNumberGenerator.new()
+
+
+func ok(cond: bool, name: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("  FAIL: ", name)
+
+
+func _init() -> void:
+	rng.seed = 20261208
+	var t0 := Time.get_ticks_msec()
+	_section("tables", _test_tables)
+	_section("solver", _test_solver)
+	_section("full grids", _test_full_grids)
+	_section("generator", _test_generator)
+	_section("logic soundness", _test_logic_soundness)
+	_section("transform", _test_transform)
+	_section("puzzle bank", _test_bank)
+	_section("session basics", _test_session)
+	_section("session undo/notes", _test_session_undo_notes)
+	_section("session hints", _test_session_hints)
+	_section("session modes", _test_session_modes)
+	_section("session save", _test_session_save)
+	_section("dates", _test_dates)
+	print("\n%d passed, %d failed  (%d ms)" % [passed, failed, Time.get_ticks_msec() - t0])
+	quit(1 if failed > 0 else 0)
+
+
+func _section(name: String, f: Callable) -> void:
+	var before := failed
+	var t := Time.get_ticks_msec()
+	f.call()
+	print("%-20s %s  %d ms" % [name, "ok" if failed == before else "FAILED", Time.get_ticks_msec() - t])
+
+
+const KNOWN := "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79"
+const KNOWN_SOL := "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
+
+
+func _test_tables() -> void:
+	ok(Sudoku.PEERS.size() == 81, "81 peer lists")
+	var all20 := true
+	for p in Sudoku.PEERS:
+		if p.size() != 20:
+			all20 = false
+	ok(all20, "each cell has 20 peers")
+	ok(Sudoku.UNITS.size() == 27, "27 units")
+	ok(Sudoku.BITS[0x3FE] == 9 and Sudoku.DIGIT[1 << 7] == 7, "bit tables")
+	ok(Sudoku.BOX[80] == 8 and Sudoku.BOX[30] == 4, "box index")
+
+
+func _test_solver() -> void:
+	var s := SudokuSolver.new()
+	var p := Sudoku.from_string(KNOWN)
+	ok(s.solve(p) == Sudoku.from_string(KNOWN_SOL), "solves classic puzzle")
+	ok(s.count_solutions(p, 2) == 1, "classic puzzle unique")
+	ok(s.count_solutions(Sudoku.empty(), 2) == 2, "empty grid has many solutions")
+	var bad := p.duplicate()
+	bad[2] = 5   # duplicate 5 in row 0
+	ok(s.count_solutions(bad, 2) == 0, "invalid grid has no solution")
+	var holes := Sudoku.from_string(KNOWN_SOL)
+	for i in [0, 1, 9, 10]:   # remove a 2x2 deadly-pattern-prone set
+		holes[i] = 0
+	ok(s.count_solutions(holes, 2) >= 1, "partially erased solution solvable")
+
+
+func _test_full_grids() -> void:
+	var s := SudokuSolver.new()
+	var all_ok := true
+	var distinct := {}
+	for k in 25:
+		var g := s.random_full(rng)
+		if not Sudoku.is_complete_solution(g):
+			all_ok = false
+		distinct[Sudoku.to_string_grid(g)] = true
+	ok(all_ok, "25 random full grids valid")
+	ok(distinct.size() == 25, "random grids are distinct")
+
+
+func _test_generator() -> void:
+	var logic := LogicSolver.new()
+	for d in ["beginner", "easy", "medium", "hard", "expert", "master"]:
+		var good := true
+		for k in 4:
+			var r := SudokuGenerator.generate(d, rng)
+			if r.is_empty():
+				good = false
+				print("    generator gave up on ", d)
+				break
+			if not SudokuGenerator.validate(r.puzzle, r.solution):
+				good = false
+				print("    invalid/non-unique ", d)
+			if SudokuGenerator.classify(logic.rate(r.puzzle)) != d:
+				good = false
+				print("    misclassified ", d)
+		ok(good, "generate %s x4 unique + classified" % d)
+
+
+func _test_logic_soundness() -> void:
+	var s := SudokuSolver.new()
+	var logic := LogicSolver.new()
+	var problems := 0
+	var dist := {}
+	for k in 60:
+		var full := s.random_full(rng)
+		var p := SudokuGenerator._carve_minimal(full, rng, s, k % 2 == 0)
+		var err := logic.audit(p, full)
+		if err != "":
+			problems += 1
+			if problems <= 3:
+				print("    audit: ", err, "  ", Sudoku.to_string_grid(p))
+		var c := SudokuGenerator.classify(logic.rate(p))
+		dist[c] = dist.get(c, 0) + 1
+	ok(problems == 0, "no technique ever makes a wrong deduction (60 puzzles)")
+	print("    minimal-puzzle distribution: ", dist)
+	# The classic puzzle is singles-only.
+	ok(logic.rate(Sudoku.from_string(KNOWN)).level == 1, "classic puzzle rated singles")
+
+
+func _test_transform() -> void:
+	var logic := LogicSolver.new()
+	var p := Sudoku.from_string(KNOWN)
+	var s := Sudoku.from_string(KNOWN_SOL)
+	var good := true
+	for k in 20:
+		var t := Sudoku.transform(p, s, rng)
+		if not SudokuGenerator.validate(t[0], t[1]):
+			good = false
+		if logic.rate(t[0]).level != 1 or Sudoku.clue_count(t[0]) != Sudoku.clue_count(p):
+			good = false
+	ok(good, "20 transforms stay valid, unique and same difficulty")
+
+
+func _test_bank() -> void:
+	if not FileAccess.file_exists(PuzzleBank.BANK_PATH):
+		print("    (bank file not generated yet — skipped)")
+		return
+	var bank := PuzzleBank.load_bank()
+	var logic := LogicSolver.new()
+	var total := 0
+	var bad := 0
+	for d in bank.keys():
+		for entry in bank[d]:
+			total += 1
+			var pair := PuzzleBank.decode(entry)
+			if not SudokuGenerator.validate(pair[0], pair[1]):
+				bad += 1
+			elif SudokuGenerator.classify(logic.rate(pair[0])) != d:
+				bad += 1
+	ok(total >= 500, "bank has 500+ puzzles (%d)" % total)
+	ok(bad == 0, "every bank puzzle unique + correctly graded (%d bad)" % bad)
+	var a := PuzzleBank.daily("2026-12-08")
+	var b := PuzzleBank.daily("2026-12-08")
+	var c := PuzzleBank.daily("2026-12-09")
+	ok(a.puzzle == b.puzzle and a.puzzle != c.puzzle, "daily puzzle deterministic per date")
+	ok(SudokuGenerator.validate(a.puzzle, a.solution), "daily puzzle valid")
+
+
+func _session() -> GameSession:
+	return GameSession.create(Sudoku.from_string(KNOWN), Sudoku.from_string(KNOWN_SOL), "easy", "classic")
+
+
+func _test_session() -> void:
+	var g := _session()
+	ok(g.input(0, 9, false).kind == "ignored", "givens are locked")
+	var r := g.input(2, 4, false)
+	ok(r.kind == "placed" and g.values[2] == 4, "correct digit placed")
+	r = g.input(3, 1, false)
+	ok(r.kind == "wrong" and g.mistakes == 1, "wrong digit counts mistake")
+	ok(g.shows_error(3), "wrong digit flagged")
+	g.input(3, 2, false)
+	g.input(3, 3, false)
+	ok(g.finished_flag and not g.won, "3 mistakes ends game")
+	# Completion
+	var w := _session()
+	var sol := Sudoku.from_string(KNOWN_SOL)
+	var fin := [false]
+	w.finished.connect(func(won): fin[0] = won)
+	for i in 81:
+		if not w.is_given(i):
+			w.input(i, sol[i], false)
+	ok(w.won and fin[0], "filling the solution wins")
+	ok(w.input(2, 1, false).kind == "ignored", "no input after finish")
+
+
+func _test_session_undo_notes() -> void:
+	var g := _session()
+	g.input(2, 1, true)
+	g.input(2, 2, true)
+	ok(g.notes[2] == (1 << 1) | (1 << 2), "notes toggle on")
+	g.input(2, 2, true)
+	ok(g.notes[2] == 1 << 1, "notes toggle off")
+	g.input(3, 4, true)   # note 4 in a peer of cell 2
+	g.input(2, 4, false)  # correct 4 → peer note 4 removed, own notes cleared
+	ok(g.values[2] == 4 and g.notes[2] == 0 and g.notes[3] & (1 << 4) == 0, "placing clears notes + peer notes")
+	g.undo()
+	ok(g.values[2] == 0 and g.notes[2] == 1 << 1 and g.notes[3] & (1 << 4), "undo restores notes")
+	g.redo()
+	ok(g.values[2] == 4 and g.notes[3] & (1 << 4) == 0, "redo reapplies")
+	g.erase(2)
+	ok(g.values[2] == 0, "erase clears digit")
+	g.undo()
+	ok(g.values[2] == 4, "undo erase")
+	ok(not g.erase(0), "cannot erase a given")
+	g.fill_notes()
+	ok(g.notes[5] == Sudoku.candidates(g.values, 5), "auto notes = legal candidates")
+
+
+func _test_session_hints() -> void:
+	var g := _session()
+	g.input(2, 9, false)  # wrong
+	var h := g.hint()
+	ok(h.technique == "Correction" and g.values[2] == 4, "hint fixes wrong digit first")
+	h = g.hint()
+	ok(not h.is_empty() and g.values[h.index] == g.solution[h.index], "hint places a correct digit")
+	ok(g.hints_used == 2, "hint counter")
+	ok(not g.erase(h.index), "hinted cells are locked")
+	var guard := 0
+	while not g.finished_flag and guard < 90:
+		g.hint()
+		guard += 1
+	ok(g.won, "repeated hints solve the puzzle")
+
+
+func _test_session_modes() -> void:
+	var p := Sudoku.from_string(KNOWN)
+	var s := Sudoku.from_string(KNOWN_SOL)
+	var mf := GameSession.create(p, s, "easy", "mistake_free")
+	mf.input(2, 1, false)
+	ok(mf.finished_flag and not mf.won, "mistake-free ends on first mistake")
+	var ta := GameSession.create(p, s, "easy", "time_attack")
+	ok(ta.time_limit > 0, "time attack has a limit")
+	ta.input(2, 4, false)
+	ok(ta.time_bonus == 5.0, "correct entry adds bonus time")
+	ta.tick(ta.time_limit + 6.0)
+	ok(ta.finished_flag and not ta.won, "time attack expires")
+	var nc := GameSession.create(p, s, "easy", "classic")
+	nc.auto_check = false
+	ok(nc.input(2, 1, false).kind == "placed" and nc.mistakes == 0, "auto-check off: no mistake counted")
+
+
+func _test_session_save() -> void:
+	var g := _session()
+	g.input(2, 4, false)
+	g.input(3, 5, true)
+	g.input(4, 1, false)
+	g.hint()
+	g.elapsed = 123.5
+	var d := g.to_dict()
+	var r := GameSession.from_dict(JSON.parse_string(JSON.stringify(d)))
+	ok(r != null, "deserialises")
+	ok(r.values == g.values and r.notes == g.notes and r.mistakes == g.mistakes, "values/notes/mistakes round-trip")
+	ok(is_equal_approx(r.elapsed, 123.5) and r.hinted.size() == 1, "timer + hinted round-trip")
+	ok(GameSession.from_dict({"puzzle": KNOWN, "solution": KNOWN}) == null, "rejects corrupt save")
+
+
+func _test_dates() -> void:
+	ok(DateUtil.add_days("2026-12-31", 1) == "2027-01-01", "add_days rollover")
+	ok(DateUtil.add_days("2024-03-01", -1) == "2024-02-29", "leap day")
+	ok(DateUtil.weekday("2026-12-07") == 0, "2026-12-07 is Monday")
+	ok(DateUtil.iso_week_key("2026-12-08") == "2026-W50", "ISO week 50")
+	ok(DateUtil.iso_week_key("2027-01-01") == "2026-W53", "ISO week spans year end")
+	ok(DateUtil.days_in_month(2028, 2) == 29, "Feb 2028 has 29 days")
