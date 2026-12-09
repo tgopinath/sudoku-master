@@ -19,6 +19,13 @@ var _glow := {}                     # index -> 0..1
 var _win_t := -1.0
 var _cs := 0.0                      # cell size
 var _origin := Vector2.ZERO
+var _rings := {}                    # index -> 0..1, soft ring that follows a digit pop
+# Reused style boxes (no allocations per frame).
+var _card := StyleBoxFlat.new()
+var _border := StyleBoxFlat.new()
+var _sel_box := StyleBoxFlat.new()
+var _same_box := StyleBoxFlat.new()
+var _corner_box := StyleBoxFlat.new()
 
 
 func _ready() -> void:
@@ -56,6 +63,7 @@ func select(i: int, animate := true) -> void:
 
 func pop(i: int) -> void:
 	_pops[i] = 0.0
+	_rings[i] = 0.0
 	set_process(true)
 
 
@@ -93,7 +101,7 @@ func _process(delta: float) -> void:
 		if _sel_pos.distance_to(_sel_target) < 0.01:
 			_sel_pos = _sel_target
 		busy = true
-	for dict_rate in [[_pops, 4.5], [_shakes, 3.0], [_waves, 2.2], [_glow, 1.1]]:
+	for dict_rate in [[_pops, 4.5], [_shakes, 3.0], [_waves, 2.2], [_glow, 1.1], [_rings, 2.6]]:
 		var d: Dictionary = dict_rate[0]
 		for k in d.keys():
 			d[k] += delta * dict_rate[1]
@@ -138,12 +146,43 @@ func _cell_rect(i: int) -> Rect2:
 	return Rect2(_origin + Vector2(i % 9, i / 9) * _cs, Vector2(_cs, _cs))
 
 
+func _radius() -> int:
+	return int(_cs * 0.12)
+
+
+## Fills a cell; the four corner cells get a rounded outer corner so highlights
+## never poke past the board's rounded border.
+func _fill_cell(i: int, col: Color) -> void:
+	var r := _cell_rect(i)
+	if i != 0 and i != 8 and i != 72 and i != 80:
+		draw_rect(r, col)
+		return
+	var b := _corner_box
+	b.bg_color = col
+	b.anti_aliasing = true
+	b.set_corner_radius_all(0)
+	var rad := _radius()
+	match i:
+		0: b.corner_radius_top_left = rad
+		8: b.corner_radius_top_right = rad
+		72: b.corner_radius_bottom_left = rad
+		80: b.corner_radius_bottom_right = rad
+	draw_style_box(b, r)
+
+
 func _draw() -> void:
 	if session == null or _cs <= 0:
 		return
 	var C: Dictionary = Th.c
 	var full := Rect2(_origin, Vector2(_cs * 9, _cs * 9))
-	draw_rect(full, C.bg)
+	# Raised card: soft shadow under a rounded board surface.
+	_card.bg_color = C.get("board", C.bg)
+	_card.set_corner_radius_all(_radius())
+	_card.anti_aliasing = true
+	_card.shadow_color = C.get("board_shadow", C.shadow)
+	_card.shadow_size = int(maxf(6.0, _cs * 0.35))
+	_card.shadow_offset = Vector2(0, maxf(2.0, _cs * 0.08))
+	draw_style_box(_card, full)
 
 	var sel_val := session.values[selected] if selected >= 0 else 0
 	var hl_area: bool = Settings.get_value("highlight_area")
@@ -166,7 +205,15 @@ func _draw() -> void:
 			var g: float = _glow[i]
 			bg = Color(C.gold, 0.55 * (1.0 - g))
 		if bg.a > 0:
-			draw_rect(_cell_rect(i), bg)
+			if bg == C.same and i != selected:
+				# matching digits: a rounded tile inside the cell reads as "the same number"
+				_fill_cell(i, Color(C.same, 0.45))
+				_same_box.bg_color = C.same
+				_same_box.set_corner_radius_all(int(_cs * 0.16))
+				_same_box.anti_aliasing = true
+				draw_style_box(_same_box, _cell_rect(i).grow(-maxf(2.0, _cs * 0.06)))
+			else:
+				_fill_cell(i, bg)
 
 	# Win sweep: diagonal band of accent light.
 	if _win_t >= 0.0:
@@ -174,12 +221,18 @@ func _draw() -> void:
 			var k := float(i % 9 + i / 9) / 16.0
 			var a := clampf(1.0 - absf(_win_t * 1.4 - k - 0.2) * 4.0, 0.0, 1.0)
 			if a > 0:
-				draw_rect(_cell_rect(i), Color(C.accent, 0.35 * a))
+				_fill_cell(i, Color(C.accent, 0.35 * a))
 
-	# Animated selection
+	# Animated selection: a rounded tile with an accent rim, sliding between cells.
 	if selected >= 0 and _sel_pos.x >= 0:
 		var r := Rect2(_origin + _sel_pos * _cs, Vector2(_cs, _cs))
-		draw_rect(r, C.select)
+		var inset := maxf(2.0, _cs * 0.05)
+		_sel_box.bg_color = C.select
+		_sel_box.set_corner_radius_all(int(_cs * 0.18))
+		_sel_box.set_border_width_all(int(maxf(2.0, _cs * 0.05)))
+		_sel_box.border_color = Color(C.accent, 0.9)
+		_sel_box.anti_aliasing = true
+		draw_style_box(_sel_box, r.grow(-inset))
 
 	# Thin lines
 	var thin := maxf(1.0, round(_cs / 48.0))
@@ -195,7 +248,7 @@ func _draw() -> void:
 		var o: float = k * _cs
 		draw_line(_origin + Vector2(o, 0), _origin + Vector2(o, _cs * 9), C.line_bold, bold)
 		draw_line(_origin + Vector2(0, o), _origin + Vector2(_cs * 9, o), C.line_bold, bold)
-	var border := StyleBoxFlat.new()
+	var border := _border
 	border.draw_center = false
 	border.set_border_width_all(int(bold))
 	border.border_color = C.line_bold
@@ -247,3 +300,10 @@ func _draw() -> void:
 				var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, nsize).x
 				draw_string(font, Vector2(cx + (sub - w) / 2.0, cy + (sub + na - nd) / 2.0).round(),
 					txt, HORIZONTAL_ALIGNMENT_LEFT, -1, nsize, col)
+
+	# Soft ring that blooms out of a freshly placed digit.
+	for i in _rings:
+		var t: float = _rings[i]
+		var rr := _cell_rect(i)
+		var col: Color = C.error if session.shows_error(i) else C.accent
+		draw_arc(rr.get_center(), _cs * (0.32 + 0.38 * t), 0.0, TAU, 32, Color(col, 0.55 * (1.0 - t)), maxf(1.5, _cs * 0.06 * (1.0 - t)), true)

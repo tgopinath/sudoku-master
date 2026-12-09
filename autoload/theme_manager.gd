@@ -76,6 +76,7 @@ func refresh() -> void:
 			"error": Color("ff6b6b"), "error_bg": Color("3a1f24"),
 			"accent": a, "accent_text": Color.WHITE, "success": Color("3ccf91"),
 			"gold": Color("f2b631"), "shadow": Color(0, 0, 0, 0.35),
+			"board": Color("161b25"), "board_shadow": Color(0, 0, 0, 0.45),
 		}
 	else:
 		var bg := Color("ffffff")
@@ -89,6 +90,7 @@ func refresh() -> void:
 			"error": Color("e5484d"), "error_bg": Color("fde9e9"),
 			"accent": a, "accent_text": Color.WHITE, "success": Color("1f9d6a"),
 			"gold": Color("e0a21b"), "shadow": Color(0.1, 0.15, 0.3, 0.10),
+			"board": Color("ffffff"), "board_shadow": Color(0.1, 0.15, 0.35, 0.13),
 		}
 	RenderingServer.set_default_clear_color(c.bg)
 
