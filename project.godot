@@ -28,6 +28,7 @@ Sfx="*res://autoload/sfx.gd"
 Stats="*res://autoload/stats.gd"
 Achievements="*res://autoload/achievements.gd"
 Router="*res://autoload/router.gd"
+Baniantree="*res://autoload/baniantree.gd"
 
 [display]
 
