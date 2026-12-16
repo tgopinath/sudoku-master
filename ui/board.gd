@@ -276,7 +276,7 @@ func _draw() -> void:
 			if _pops.has(i):
 				var p: float = _pops[i]
 				fsize = int(dsize * (1.0 + 0.28 * sin(p * PI) * (1.0 - p * 0.3)))
-			var txt := str(v)
+			var txt := Sudoku.sym(v)
 			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
 			var fa := font.get_ascent(fsize)
 			var fd := font.get_descent(fsize)
@@ -296,7 +296,7 @@ func _draw() -> void:
 				if sel_val == d and hl_same:
 					draw_rect(Rect2(cx + 1, cy + 1, sub - 2, sub - 2), Color(C.accent, 0.22))
 					col = C.user
-				var txt := str(d)
+				var txt := Sudoku.sym(d)
 				var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, nsize).x
 				draw_string(font, Vector2(cx + (sub - w) / 2.0, cy + (sub + na - nd) / 2.0).round(),
 					txt, HORIZONTAL_ALIGNMENT_LEFT, -1, nsize, col)

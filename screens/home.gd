@@ -42,6 +42,7 @@ func _ready() -> void:
 	grid.add_child(_mode_card("crown", "Weekly", "Completed ✓" if wk_done else "Expert puzzle",
 		func(): _start({"mode": "weekly", "key": wk})))
 	content.add_child(grid)
+	content.add_child(UI.nav_row("gift", "Friend's puzzle", _friend_puzzle, "Paste a code"))
 
 	if not Store.section("meta").get("onboarded", false):
 		_show_onboarding.call_deferred()
@@ -224,3 +225,33 @@ func _start(params: Dictionary) -> void:
 					go.call())
 	else:
 		go.call()
+
+
+## Paste a puzzle code a friend shared (from the pause menu of their game).
+func _friend_puzzle() -> void:
+	Sfx.play("tap")
+	var col := UI.vbox(18)
+	col.add_child(UI.wrap_label("Ask a friend to open their puzzle, pause it and tap Share this puzzle. Paste the message or code here.", 24, "muted"))
+	var field := LineEdit.new()
+	field.placeholder_text = "SM-E-0040..."
+	field.custom_minimum_size.y = 88
+	field.add_theme_font_size_override("font_size", 26)
+	col.add_child(field)
+	var row := UI.hbox(16)
+	var paste := UI.button("Paste", "secondary", 28)
+	paste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paste.pressed.connect(func(): field.text = DisplayServer.clipboard_get())
+	row.add_child(paste)
+	var play := UI.button("Play", "primary", 28, "play")
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(play)
+	col.add_child(row)
+	var sheet := Router.sheet("Friend's puzzle", col)
+	play.pressed.connect(func():
+		var code := field.text
+		if ShareCode.decode(code).is_empty():
+			Router.toast("That code doesn't hold a valid puzzle.", 2.6)
+			return
+		if sheet and sheet.has_method("close"):
+			sheet.close()
+		_start({"mode": "shared", "code": code}))

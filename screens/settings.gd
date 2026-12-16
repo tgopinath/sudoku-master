@@ -20,6 +20,7 @@ func _ready() -> void:
 	gp.add_child(_toggle("Highlight row, column & box", "", "highlight_area"))
 	gp.add_child(_toggle("Auto-remove notes", "Clear notes when a digit is placed.", "auto_remove_notes"))
 	gp.add_child(_toggle("Show timer", "", "show_timer"))
+	gp.add_child(_toggle("Letter Sudoku", "Play with the letters A to I instead of 1 to 9. Same puzzles, same rules.", "letters"))
 	content.add_child(UI.card(gp, 28, 8))
 
 	content.add_child(UI.section_title("Controls"))

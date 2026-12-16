@@ -19,6 +19,11 @@ Portrait, 2D, clean minimal UI with light/dark themes. No internet needed to pla
 - **Modes:** Classic, Daily Sudoku (calendar, stars, streak), Quick Challenge (about 20
   empty cells), Time Attack (countdown, +5 s per correct digit), Mistake-free (one life)
   and Weekly Challenge (one Expert puzzle per ISO week).
+- **Letter Sudoku:** Settings → Letter Sudoku shows A–I instead of 1–9 on the board, keypad,
+  notes and hints (same puzzles; A–I keys on a hardware keyboard).
+- **Share puzzles:** pause → Share this puzzle copies a code (`SM-<level>-<81 digits>`);
+  Home → Friend's puzzle pastes it. Only codes whose puzzle has exactly one solution are
+  accepted, and the solution is rebuilt on the device.
 - **Screens:** splash, onboarding (3 pages), home, difficulty sheet, game, pause,
   completion/game over, daily calendar, statistics, achievements (20), settings, store.
 - **Progression:** played/won, win rate, best and average time, current and best win
@@ -46,8 +51,8 @@ Portrait, 2D, clean minimal UI with light/dark themes. No internet needed to pla
 ~/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script tests/run_tests.gd
 ```
 
-The suite has 61 checks covering the solver, generator, grader soundness, transforms,
-the puzzle bank, the game model, saves and dates. See [docs/TESTING.md](docs/TESTING.md).
+The suite has 72 checks covering the solver, generator, grader soundness, transforms,
+the puzzle bank, the game model, saves, dates, share codes and Letter Sudoku. See [docs/TESTING.md](docs/TESTING.md).
 
 ## Build for Android
 

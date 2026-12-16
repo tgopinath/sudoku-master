@@ -13,6 +13,14 @@ static var CELL_UNITS: Array = [] # 81 x [row_unit, col_unit, box_unit]
 static var PEERS: Array = []      # 81 x PackedInt32Array(20)
 static var BITS := PackedInt32Array()   # popcount for 0..1023
 static var DIGIT := PackedInt32Array()  # single-bit mask -> digit
+## Letter Sudoku: when true, digits 1-9 are shown as the letters A-I everywhere.
+static var letters := false
+const LETTERS := "ABCDEFGHI"
+
+
+## How digit d (1-9) is shown to the player.
+static func sym(d: int) -> String:
+	return LETTERS[d - 1] if letters and d >= 1 and d <= 9 else str(d)
 
 
 static func _static_init() -> void:

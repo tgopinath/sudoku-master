@@ -41,6 +41,7 @@ func setup(p: Dictionary) -> void:
 
 
 func _ready() -> void:
+	Sudoku.letters = bool(Settings.get_value("letters"))
 	if not _load_session():
 		Router.toast("Couldn't load that puzzle.")
 		Router.reset_to.call_deferred("home")
@@ -77,6 +78,11 @@ func _load_session() -> bool:
 				diff = pz.difficulty
 			"quick":
 				pz = PuzzleBank.quick()
+				diff = pz.difficulty
+			"shared":
+				pz = ShareCode.decode(str(params.get("code", "")))
+				if pz.is_empty():
+					return false
 				diff = pz.difficulty
 			_:
 				pz = PuzzleBank.random_puzzle(diff)
@@ -218,7 +224,7 @@ func _build_controls(col: VBoxContainer) -> void:
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var dl := UI.label(str(d), 64 if not grid_keys else 56, "user", false, HORIZONTAL_ALIGNMENT_CENTER)
+		var dl := UI.label(Sudoku.sym(d), 64 if not grid_keys else 56, "user", false, HORIZONTAL_ALIGNMENT_CENTER)
 		dl.add_theme_font_override("font", Th.font_digits)
 		var cl := UI.label("", 20, "faint", false, HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(dl)
@@ -459,7 +465,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or session == null:
 		return
 	var k: int = event.keycode
-	if k >= KEY_1 and k <= KEY_9:
+	if Sudoku.letters and k >= KEY_A and k <= KEY_I:
+		_on_digit(k - KEY_A + 1)
+	elif k >= KEY_1 and k <= KEY_9:
 		_on_digit(k - KEY_0)
 	elif k >= KEY_KP_1 and k <= KEY_KP_9:
 		_on_digit(k - KEY_KP_0)
@@ -585,6 +593,13 @@ func _show_pause() -> void:
 					set_paused(false)
 					_refresh_all()))
 	col.add_child(restart)
+	var share := UI.button("Share this puzzle", "secondary", 30, "gift")
+	share.pressed.connect(func():
+		Sfx.play("tap")
+		var code := ShareCode.encode(session.puzzle, session.difficulty)
+		DisplayServer.clipboard_set("Try this Sudoku in Sudoku Master. In the app: Home, Friend's puzzle, then paste:\n" + code)
+		Router.toast("Puzzle code copied. Send it to a friend.", 2.6))
+	col.add_child(share)
 	var home := UI.button("Save & go home", "ghost", 30, "home")
 	home.pressed.connect(func(): Sfx.play("tap"); Router.back())
 	col.add_child(home)

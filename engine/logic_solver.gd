@@ -427,12 +427,12 @@ func hint_step(values: PackedInt32Array) -> Dictionary:
 			if n == 1:
 				if empties == 1:
 					return {"index": pos, "digit": d, "unit": ui, "technique": "Last digit",
-						"text": "This is the only empty cell in its %s — it must be %d." % [kind, d]}
+						"text": "This is the only empty cell in its %s — it must be %s." % [kind, Sudoku.sym(d)]}
 				return {"index": pos, "digit": d, "unit": ui, "technique": "Hidden single",
-					"text": "In this %s, %d can only go in this cell." % [kind, d]}
+					"text": "In this %s, %s can only go in this cell." % [kind, Sudoku.sym(d)]}
 	for i in 81:
 		if v[i] == 0 and _BITS[c[i]] == 1:
 			var d := Sudoku.DIGIT[c[i]]
 			return {"index": i, "digit": d, "unit": -1, "technique": "Naked single",
-				"text": "Every other digit already appears in this cell's row, column or box, so it must be %d." % d}
+				"text": "Every other one already appears in this cell's row, column or box, so it must be %s." % Sudoku.sym(d)}
 	return {}

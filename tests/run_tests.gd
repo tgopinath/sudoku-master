@@ -32,6 +32,8 @@ func _init() -> void:
 	_section("session modes", _test_session_modes)
 	_section("session save", _test_session_save)
 	_section("dates", _test_dates)
+	_section("share codes", _test_share_codes)
+	_section("letter sudoku", _test_letters)
 	print("\n%d passed, %d failed  (%d ms)" % [passed, failed, Time.get_ticks_msec() - t0])
 	quit(1 if failed > 0 else 0)
 
@@ -271,3 +273,34 @@ func _test_dates() -> void:
 	ok(DateUtil.iso_week_key("2026-12-08") == "2026-W50", "ISO week 50")
 	ok(DateUtil.iso_week_key("2027-01-01") == "2026-W53", "ISO week spans year end")
 	ok(DateUtil.days_in_month(2028, 2) == 29, "Feb 2028 has 29 days")
+
+
+func _test_share_codes() -> void:
+	var p := Sudoku.from_string(KNOWN)
+	var code := ShareCode.encode(p, "hard")
+	ok(code.begins_with("SM-H-") and code.length() == 86, "code has prefix, level and 81 digits")
+	var d := ShareCode.decode("Try this one:\n" + code + " thanks")
+	ok(not d.is_empty() and d.difficulty == "hard", "code decodes from a pasted message")
+	ok(d.get("puzzle", PackedInt32Array()) == p, "decoded clues match")
+	ok(d.get("solution", PackedInt32Array()) == Sudoku.from_string(KNOWN_SOL), "solution is rebuilt")
+	ok(ShareCode.decode(code.replace("SM-H-", "SM-H-").to_lower()).size() > 0, "lower-case codes work")
+	ok(ShareCode.decode("SM-E-" + "0".repeat(81)).is_empty(), "an empty grid is rejected")
+	var two := p.duplicate()
+	var removed := 0
+	for i in 81:
+		if two[i] != 0 and removed < 30:
+			two[i] = 0
+			removed += 1
+	ok(ShareCode.decode(ShareCode.encode(two, "easy")).is_empty() or SudokuSolver.new().count_solutions(two, 2) == 1, "puzzles without a unique solution are rejected")
+	ok(ShareCode.decode("hello").is_empty(), "text without a code is rejected")
+	var s := GameSession.create(p, Sudoku.from_string(KNOWN_SOL), "hard", "shared")
+	var back := GameSession.from_dict(s.to_dict())
+	ok(back != null and back.mode == "shared", "shared games save and resume")
+
+
+func _test_letters() -> void:
+	Sudoku.letters = false
+	ok(Sudoku.sym(5) == "5", "digits by default")
+	Sudoku.letters = true
+	ok(Sudoku.sym(1) == "A" and Sudoku.sym(9) == "I", "letters A to I")
+	Sudoku.letters = false
