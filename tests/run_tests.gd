@@ -34,6 +34,7 @@ func _init() -> void:
 	_section("dates", _test_dates)
 	_section("share codes", _test_share_codes)
 	_section("letter sudoku", _test_letters)
+	_section("kids levels", _test_kids)
 	print("\n%d passed, %d failed  (%d ms)" % [passed, failed, Time.get_ticks_msec() - t0])
 	quit(1 if failed > 0 else 0)
 
@@ -300,6 +301,29 @@ func _test_share_codes() -> void:
 	var s := GameSession.create(p, Sudoku.from_string(KNOWN_SOL), "hard", "shared")
 	var back := GameSession.from_dict(s.to_dict())
 	ok(back != null and back.mode == "shared", "shared games save and resume")
+
+
+func _test_kids() -> void:
+	var all_ok := true
+	for lv in KidsLevels.LEVELS.size():
+		for rep in 3:
+			var p := KidsLevels.make(lv)
+			var L: Dictionary = KidsLevels.LEVELS[lv]
+			var gaps: int = p.values.count(0)
+			var valid := true
+			for u in p.units:
+				var seen := {}
+				for j in u:
+					seen[p.solution[j]] = true
+				valid = valid and seen.size() == p.n
+			for i in p.values.size():
+				if p.values[i] != 0 and p.values[i] != p.solution[i]:
+					valid = false
+			if not valid or gaps != int(L.gaps) or not KidsLevels.solvable_by_singles(p.values, p.units, p.n):
+				all_ok = false
+				print("  kids level %d bad: gaps %d/%d valid %s" % [lv, gaps, L.gaps, valid])
+	ok(all_ok, "every kids level: valid grid, exact gaps, solvable by singles")
+	ok(KidsLevels.stars_for(0) == 3 and KidsLevels.stars_for(2) == 2 and KidsLevels.stars_for(3) == 1, "kids stars: 0→3, ≤2→2, else 1")
 
 
 func _test_letters() -> void:

@@ -19,6 +19,8 @@ func _ready() -> void:
 	_streams["hint"] = _tone([[987.8, 0.06], [1318.5, 0.12]], 0.2, "sine")
 	_streams["win"] = _tone([[523.25, 0.1], [659.25, 0.1], [784.0, 0.1], [1046.5, 0.32]], 0.26, "tri")
 	_streams["lose"] = _tone([[392.0, 0.14], [329.6, 0.14], [261.6, 0.3]], 0.22, "tri")
+	_streams["oops"] = _tone([[440.0, 0.06], [392.0, 0.09]], 0.14, "sine")   # gentle, for Kids mode
+	_streams["star"] = _tone([[1046.5, 0.05], [1568.0, 0.12]], 0.18, "sine")
 	_streams["reward"] = _tone([[784.0, 0.07], [987.8, 0.07], [1174.7, 0.07], [1568.0, 0.2]], 0.2, "sine")
 	for i in 6:
 		var p := AudioStreamPlayer.new()

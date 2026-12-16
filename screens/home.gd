@@ -27,6 +27,7 @@ func _ready() -> void:
 	new_game.custom_minimum_size.y = 112
 	new_game.pressed.connect(func(): Sfx.play("tap"); pick_difficulty("classic"))
 	content.add_child(new_game)
+	content.add_child(_kids_card())
 
 	content.add_child(UI.spacer(4))
 	content.add_child(UI.section_title("Challenges"))
@@ -53,6 +54,38 @@ func _ready() -> void:
 func _show_onboarding() -> void:
 	var ob := preload("res://ui/onboarding.gd").new()
 	Router.show_overlay(ob)
+
+
+func _kids_card() -> Control:
+	## Kids mode: learn Sudoku step by step (no ads, no timer, no lives).
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 136
+	UI._style_button(b, Color("fff1a8"), Color("1d2433"), 26)
+	var row := UI.hbox(22)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 28
+	row.offset_right = -24
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var star := UI.tex("star", 56, "text")
+	star.modulate = Color("b7791f")
+	star.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(star)
+	var col := UI.vbox(2)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for spec in [["Kids Mode", 30, true], ["Learn Sudoku step by step · %d★" % KidsLevels.total_stars(), 23, false]]:
+		var l := UI.fit(UI.label(spec[0], spec[1], "text", spec[2]))
+		l.add_theme_color_override("font_color", Color("1d2433"))   # dark ink on yellow: WCAG AAA
+		col.add_child(l)
+	row.add_child(col)
+	var chev := UI.tex("chevron", 34, "text")
+	chev.modulate = Color("1d2433")
+	row.add_child(chev)
+	b.add_child(row)
+	UI.press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); Router.go("kids"))
+	return b
 
 
 func _daily_card() -> Control:

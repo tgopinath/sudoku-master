@@ -24,6 +24,13 @@ Portrait, 2D, clean minimal UI with light/dark themes. No internet needed to pla
 - **Share puzzles:** pause → Share this puzzle copies a code (`SM-<level>-<81 digits>`);
   Home → Friend's puzzle pastes it. Only codes whose puzzle has exactly one solution are
   accepted, and the solution is rebuilt on the device.
+- **Kids Mode:** Home → Kids Mode. 19 levels in 5 worlds that grow slowly: one missing
+  number in a row → one gap in a box → 4×4 mini Sudoku → 6×6 → 9×9. Every gap can be
+  worked out with simple steps (no guessing). No timer, lives, game over or ads. Stars:
+  0 slips = 3, 1–2 = 2, more = 1; 2 stars opens the next level. A coach cheers each step,
+  and after two slips on a spot (one, if the child already tried the level) the right
+  number glows. Dark digits on pastel tiles for WCAG contrast. Source: engine/kids_levels.gd,
+  screens/kids.gd, screens/kids_play.gd.
 - **Warm-up:** before each new puzzle, three quick tasks (find the missing number in a
   row, finish a 3×3 box, a 4×4 mini Sudoku). No lives or timer; Skip is always on screen,
   and Settings → Warm-up before each puzzle turns it off.
