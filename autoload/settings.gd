@@ -16,7 +16,8 @@ const DEFAULTS := {
 	"left_handed": false,
 	"keypad": "row",            # row | grid
 	"font_scale": 1.0,          # 0.9 | 1.0 | 1.15 | 1.3
-	"letters": false,           # Letter Sudoku: show A–I instead of 1–9 (same puzzles)
+	"letters": false,
+	"warmup": true,             # quick warm-up task before each new puzzle           # Letter Sudoku: show A–I instead of 1–9 (same puzzles)
 }
 
 const FONT_SCALES := [0.9, 1.0, 1.15, 1.3]

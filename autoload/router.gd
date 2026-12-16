@@ -135,9 +135,13 @@ func toast(text: String, seconds := 2.2) -> void:
 # ---------- Safe area ----------
 
 func safe_insets() -> Dictionary:
-	## Top/bottom insets in viewport units (cut-outs, gesture bar).
+	## Top/bottom insets in viewport units (status bar, notch, home indicator).
 	var out := {"top": 0.0, "bottom": 0.0}
-	if not OS.has_feature("mobile") or _root == null:
+	if _root == null:
+		return out
+	if OS.has_feature("web"):
+		return _web_insets()
+	if not OS.has_feature("mobile"):
 		return out
 	var screen := DisplayServer.screen_get_size()
 	var safe := DisplayServer.get_display_safe_area()
@@ -147,6 +151,35 @@ func safe_insets() -> Dictionary:
 	var k := vp.y / float(screen.y)
 	out.top = maxf(0.0, safe.position.y * k)
 	out.bottom = maxf(0.0, (screen.y - safe.end.y) * k)
+	return out
+
+
+const _SAFE_JS := """(function(){
+var d=document.getElementById('sm-safe');
+if(!d){d=document.createElement('div');d.id='sm-safe';
+d.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+document.body.appendChild(d);}
+var s=getComputedStyle(d),t=parseFloat(s.paddingTop)||0,b=parseFloat(s.paddingBottom)||0;
+var shell=window.KolamShell&&window.KolamShell.platform==='ios';
+if(shell&&t<1){var tall=Math.max(screen.width,screen.height)>=812;t=tall?50:20;if(b<1&&tall)b=34;}
+return t+','+b+','+(window.innerHeight||0);})()"""
+
+
+func _web_insets() -> Dictionary:
+	## Web build: read CSS env(safe-area-inset-*) (the page uses viewport-fit=cover,
+	## so in the iPhone app it draws under the status bar) and convert CSS px to
+	## viewport units. Inside the iOS shell, falls back to typical iPhone insets
+	## if WebKit reports none.
+	var out := {"top": 0.0, "bottom": 0.0}
+	var r = JavaScriptBridge.eval(_SAFE_JS, true)
+	if typeof(r) != TYPE_STRING:
+		return out
+	var parts := (r as String).split(",")
+	if parts.size() < 3 or float(parts[2]) <= 0.0:
+		return out
+	var k := _root.get_viewport_rect().size.y / float(parts[2])
+	out.top = maxf(0.0, float(parts[0]) * k)
+	out.bottom = maxf(0.0, float(parts[1]) * k)
 	return out
 
 

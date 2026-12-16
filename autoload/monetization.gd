@@ -12,6 +12,12 @@ signal wallet_changed
 signal purchased(product_id: String)
 
 const START_HINTS := 3
+const START_LIVES := 5                 # lives (allowed mistakes) per puzzle
+const AD_LIFE := 1                     # rewarded ad during play: +1 life
+const AD_REVIVE_LIVES := 2             # rewarded ad after the last life: +2 lives
+const AD_WIN_HINTS := 2                # rewarded ad on the win screen: +2 hints
+## Interstitials are off: the player only ever sees an ad they chose to watch.
+const INTERSTITIALS_ENABLED := false
 const INTERSTITIAL_EVERY := 3          # completed games between interstitials
 const INTERSTITIAL_MIN_GAP_SEC := 180
 const PRODUCTS := {
@@ -67,15 +73,21 @@ func set_game_active(active: bool) -> void:
 
 # ---------- Rewarded ads ----------
 
-func request_rewarded_hint(on_done: Callable) -> void:
-	## Grants +1 hint after a rewarded ad (or instantly when ads are removed).
+func show_rewarded(reward_text: String, on_done: Callable) -> void:
+	## The one way to show an ad: always after the player tapped a "Watch ad"
+	## button. Calls on_done(true) only if the ad was watched to the end.
+	## With Remove Ads / Premium the reward is granted straight away.
 	if ads_removed():
-		add_hints(1)
 		on_done.call(true)
 		return
-	_show_rewarded_provider(func(rewarded: bool):
+	_show_rewarded_provider(on_done, reward_text)
+
+
+func request_rewarded_hint(on_done: Callable, count := 1) -> void:
+	## Grants hints after a rewarded ad (or instantly when ads are removed).
+	show_rewarded("earn " + UI.plural(count, "hint"), func(rewarded: bool):
 		if rewarded:
-			add_hints(1)
+			add_hints(count)
 		on_done.call(rewarded))
 
 
@@ -88,6 +100,9 @@ func note_game_finished() -> void:
 
 func maybe_interstitial(on_done: Callable) -> void:
 	## Called only on screen transitions after a finished game — never mid-puzzle.
+	if not INTERSTITIALS_ENABLED:
+		on_done.call()
+		return
 	var due := int(_w().get("finished_since_ad", 0)) >= INTERSTITIAL_EVERY
 	var gap_ok := Time.get_ticks_msec() - _last_interstitial_ms > INTERSTITIAL_MIN_GAP_SEC * 1000
 	if _active_game or ads_removed() or not due or not gap_ok:
@@ -122,9 +137,9 @@ func restore_purchases() -> void:
 
 # ---------- Demo provider ----------
 
-func _show_rewarded_provider(cb: Callable) -> void:
+func _show_rewarded_provider(cb: Callable, reward_text := "earn 1 hint") -> void:
 	var ad := preload("res://ui/demo_ad.gd").new()
-	ad.setup(true, cb)
+	ad.setup(true, cb, reward_text)
 	Router.show_overlay(ad)
 
 

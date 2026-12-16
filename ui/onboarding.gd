@@ -6,7 +6,7 @@ const DEMO_SOL := "5346789126721953481983425678597614234268537917139248569615372
 const PAGES := [
 	{"title": "Fill the grid", "text": "Every row, column and 3×3 box must contain the digits 1 to 9 exactly once. Tap a cell, then tap a number."},
 	{"title": "Pencil notes", "text": "Not sure yet? Turn on Notes to jot down the digits that could fit. They clear themselves as you solve."},
-	{"title": "Mistakes & hints", "text": "Wrong digits turn red. Three mistakes end the game. Stuck? A hint explains the next logical step."},
+	{"title": "Lives & hints", "text": "You have 5 lives. Each wrong digit turns red and costs one. Stuck? A hint explains the next logical step."},
 ]
 
 var _page := 0

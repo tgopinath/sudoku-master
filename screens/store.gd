@@ -15,7 +15,7 @@ func _ready() -> void:
 	var t := UI.vbox(2)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_child(UI.label(UI.plural(Monetization.hints(), "hint"), 34, "text", true))
-	t.add_child(UI.wrap_label("Earn more from achievements and daily streaks.", 22, "muted"))
+	t.add_child(UI.wrap_label("Earn more from achievements, daily streaks and the win-screen bonus.", 22, "muted"))
 	hw.add_child(t)
 	content.add_child(UI.card(hw, 28, 24))
 	var free_txt := "Get a free hint" if Monetization.ads_removed() else "Watch an ad · +1 hint"
@@ -28,15 +28,15 @@ func _ready() -> void:
 	content.add_child(watch)
 
 	content.add_child(UI.section_title("Upgrades"))
-	content.add_child(_product("premium", "crown", ["Coral, Violet & Amber colour themes", "Advanced statistics", "No ads, free rewarded hints"]))
-	content.add_child(_product("remove_ads", "shield", ["No interstitial ads between games", "Rewarded hints without watching ads"]))
+	content.add_child(_product("premium", "crown", ["Coral, Violet & Amber colour themes", "Advanced statistics", "Rewards without watching ads"]))
+	content.add_child(_product("remove_ads", "shield", ["Hints and lives without watching ads", "Hide all ad buttons"]))
 
 	var restore := UI.button("Restore purchases", "ghost", 26)
 	restore.pressed.connect(func():
 		Monetization.restore_purchases()
 		Router.toast("Purchases restored"))
 	content.add_child(restore)
-	content.add_child(UI.wrap_label("Demo build: purchases are simulated locally and no payment is taken. Ads never interrupt a puzzle in progress.",
+	content.add_child(UI.wrap_label("Demo build: purchases are simulated locally and no payment is taken. Ads only play when you tap Watch ad.",
 		21, "faint", HORIZONTAL_ALIGNMENT_CENTER))
 
 

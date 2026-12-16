@@ -5,20 +5,37 @@ All monetization goes through `autoload/monetization.gd`. Screens only call its 
 | API | Used by |
 |---|---|
 | `hints()`, `use_hint()`, `add_hints(n)` | Hint button, achievements, streak rewards |
-| `request_rewarded_hint(cb)` | Hint button when out of hints, Store |
-| `_show_rewarded_provider(cb)` | Second chance after game over |
+| `show_rewarded(reward_text, cb)` | Every rewarded ad: lives, revive, +60 s |
+| `request_rewarded_hint(cb, n)` | Hint button when out of hints, Home "Free hint", Store, win-screen bonus |
 | `note_game_finished()` / `maybe_interstitial(cb)` | Completion screen → New game / Home |
 | `purchase(id, cb)`, `owns(id)`, `restore_purchases()` | Store, premium themes, advanced stats |
 | `set_game_active(bool)` | Game screen: blocks every ad while a puzzle is in progress |
 
 ## Rules built in
 
-- **No ad ever interrupts an active puzzle.** `maybe_interstitial` returns immediately
-  while a game is active. It only runs on the transition after a finished game.
-- Interstitials run at most once every 3 finished games, at least 3 minutes apart.
-- Rewarded ads are always the player's choice: a "Watch ad" button behind a confirm dialog.
-- **Remove Ads** (`remove_ads`): no interstitials, and rewarded hints are granted
-  without an ad.
+- **The player only ever sees an ad they chose.** Every ad starts from a "Watch ad"
+  button. Nothing pops up on its own.
+- **No interstitials.** `INTERSTITIALS_ENABLED := false`, so `maybe_interstitial` just
+  calls back. (The old rule — every 3rd finished game, 3 minutes apart, never mid-puzzle —
+  is still in the code if this is ever turned back on.)
+- **Lives:** each puzzle starts with `START_LIVES` (5). A wrong digit costs one.
+  - Tap **Lives** during play → confirm → ad → +1 life (only while below 5).
+  - At 1 life left a toast says once that more are available (no dialog).
+  - Out of lives → game over card with **+2 lives · watch ad** (any number of times).
+  - Mistake-free mode keeps one life and has no refills.
+
+### Where the rewarded ads are
+
+| Spot | Reward |
+|---|---|
+| Hint button with 0 hints | +1 hint |
+| Home → Free hint, Store → Watch an ad | +1 hint |
+| Lives (tap during play) | +1 life |
+| Game over (lives) | +2 lives |
+| Time Attack time's up (once per puzzle) | +60 s |
+| Win screen bonus (once per win) | +2 hints |
+- **Remove Ads** (`remove_ads`): every reward above is granted without an ad, and the
+  optional ad buttons (Home free hint, win bonus) are hidden.
 - **Premium** (`premium`): includes Remove Ads, plus the Coral, Violet and Amber
   themes and the advanced statistics section.
 

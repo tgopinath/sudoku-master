@@ -21,7 +21,7 @@ var elapsed := 0.0
 var time_limit := 0.0                # Time Attack: seconds (0 = none)
 var time_bonus := 0.0
 var mistakes := 0
-var max_mistakes := 3                # 0 = unlimited
+var max_mistakes := 5                # lives per puzzle (0 = unlimited)
 var hints_used := 0
 var used_notes := false
 var auto_check := true

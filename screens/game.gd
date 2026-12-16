@@ -17,6 +17,8 @@ var _save_accum := 0.0
 
 var _lbl_diff: Label
 var _lbl_mistakes: Label
+var _heart: TextureRect
+var _last_life_warned := false
 var _lbl_time: Label
 var _time_caption: Label
 var _btn_undo: Button
@@ -47,6 +49,8 @@ func _ready() -> void:
 		Router.reset_to.call_deferred("home")
 		return
 	_build()
+	if not params.get("resume", false) and bool(Settings.get_value("warmup")):
+		Router.show_overlay(preload("res://ui/warmup.gd").new())
 	Monetization.set_game_active(not session.finished_flag)
 	Monetization.wallet_changed.connect(_refresh_tools)
 	_save()
@@ -141,12 +145,10 @@ func _build() -> void:
 	# Info row
 	var info := UI.hbox(0)
 	info.add_child(_info_cell("Difficulty", Stats.DIFF_NAMES.get(session.difficulty, ""), HORIZONTAL_ALIGNMENT_LEFT))
-	var mc := _info_cell("Mistakes", "", HORIZONTAL_ALIGNMENT_CENTER)
-	info.add_child(mc)
+	info.add_child(_lives_cell())
 	var tc := _info_cell("Time Left" if session.time_limit > 0 else "Time", "", HORIZONTAL_ALIGNMENT_RIGHT)
 	info.add_child(tc)
 	_lbl_diff = info.get_child(0).get_child(1)
-	_lbl_mistakes = mc.get_child(1)
 	_lbl_time = tc.get_child(1)
 	_time_caption = tc.get_child(0)
 	if not Settings.get_value("show_timer") and session.time_limit <= 0:
@@ -185,6 +187,74 @@ func _info_cell(caption: String, value: String, align: HorizontalAlignment) -> V
 	v.add_child(UI.label(caption, 22, "muted", false, align))
 	v.add_child(UI.label(value, 28, "text", true, align))
 	return v
+
+
+func _lives_cell() -> VBoxContainer:
+	## "Lives" with a heart. Tap it to top up a life with a rewarded ad.
+	var v := UI.vbox(0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_STOP
+	v.add_child(UI.label("Lives", 22, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
+	var row := UI.hbox(8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_heart = UI.tex("heart", 30, "error")
+	_heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_heart)
+	_lbl_mistakes = UI.label("", 28, "text", true, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_mistakes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_lbl_mistakes)
+	v.add_child(row)
+	for c in v.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_offer_life())
+	return v
+
+
+func _lives_left() -> int:
+	return maxi(0, session.max_mistakes - session.mistakes)
+
+
+static func _lives_text(n: int) -> String:
+	return "%d %s" % [n, "life" if n == 1 else "lives"]
+
+
+func _uses_lives() -> bool:
+	return session.auto_check and session.max_mistakes > 0
+
+
+func _offer_life() -> void:
+	## Opt-in: the player taps the hearts to get +1 life for a rewarded ad.
+	if paused or session.finished_flag or not _uses_lives():
+		return
+	if session.mode == "mistake_free":
+		Router.toast("Mistake-free has one life and no refills.")
+		return
+	var left := _lives_left()
+	if left >= Monetization.START_LIVES:
+		Router.toast("Your lives are full (%d)." % left)
+		return
+	Sfx.play("tap")
+	var free := Monetization.ads_removed()
+	var body := ("Get +1 life for free." if free else "Watch a short ad to get +1 life.") \
+		+ " You have %s left." % _lives_text(left)
+	Router.confirm("Need another life?", body, "Get life" if free else "Watch ad", "Not now",
+		func(yes):
+			if not yes:
+				return
+			Monetization.show_rewarded("earn 1 life", func(ok):
+				if ok:
+					session.max_mistakes += Monetization.AD_LIFE
+					_last_life_warned = false
+					Sfx.play("reward")
+					Router.toast("+1 life")
+					_refresh_info()
+					_save()
+				else:
+					Router.toast("Watch the full ad to get the life.")))
 
 
 func _build_controls(col: VBoxContainer) -> void:
@@ -290,13 +360,16 @@ func _refresh_all() -> void:
 
 
 func _refresh_info() -> void:
-	if session.max_mistakes > 0 and session.auto_check:
-		_lbl_mistakes.text = "%d/%d" % [session.mistakes, session.max_mistakes]
-	elif session.auto_check:
-		_lbl_mistakes.text = str(session.mistakes)
+	if _uses_lives():
+		var left := _lives_left()
+		_lbl_mistakes.text = str(left)
+		_heart.visible = true
+		_heart.texture = UI.icon("heart" if left > 0 else "heart_o")
+		_lbl_mistakes.add_theme_color_override("font_color", Th.c.error if left <= 1 else Th.c.text)
 	else:
-		_lbl_mistakes.text = "Check off"
-	_lbl_mistakes.add_theme_color_override("font_color", Th.c.error if session.mistakes > 0 else Th.c.text)
+		_heart.visible = false
+		_lbl_mistakes.text = str(session.mistakes) if session.auto_check else "Check off"
+		_lbl_mistakes.add_theme_color_override("font_color", Th.c.error if session.mistakes > 0 else Th.c.text)
 	_update_time_label()
 
 
@@ -384,6 +457,9 @@ func _on_digit(d: int) -> void:
 			Sfx.buzz(60)
 			board.shake(i)
 			board.pop(i)
+			if _uses_lives() and _lives_left() == 1 and session.mode != "mistake_free" and not _last_life_warned:
+				_last_life_warned = true
+				Router.toast("Last life! Tap Lives if you want one more.", 2.8)
 		"ignored":
 			return
 	_refresh_all()
@@ -499,7 +575,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # ============================================================ timer / save
 
 func _process(delta: float) -> void:
-	if session == null or paused or session.finished_flag or _pause_layer != null:
+	if session == null or paused or session.finished_flag or _pause_layer != null or Router.has_overlay():
 		return
 	var before := int(session.elapsed)
 	session.tick(delta)
@@ -714,6 +790,18 @@ func _show_end(won: bool) -> void:
 			col.add_child(UI.card(row, 20, 14, "surface2", 18))
 		if ach.size() > 2:
 			col.add_child(UI.label("+ %s" % UI.plural(ach.size() - 2, "more achievement"), 23, "accent", true, HORIZONTAL_ALIGNMENT_CENTER))
+		if not Monetization.ads_removed():
+			# Optional bonus: only if the player wants it.
+			var bonus := UI.button("Bonus · watch ad · +%d hints" % Monetization.AD_WIN_HINTS, "outline", 26, "video")
+			var on_bonus := func(ok: bool):
+				if ok:
+					Sfx.play("reward")
+					Router.toast("+%d hints" % Monetization.AD_WIN_HINTS)
+					bonus.text = "+%d hints added ✓" % Monetization.AD_WIN_HINTS
+					bonus.icon = null
+					bonus.disabled = true
+			bonus.pressed.connect(func(): Monetization.request_rewarded_hint(on_bonus, Monetization.AD_WIN_HINTS))
+			col.add_child(bonus)
 		var again := UI.button("New game", "primary", 32, "play")
 		again.pressed.connect(_play_again)
 		col.add_child(again)
@@ -722,11 +810,11 @@ func _show_end(won: bool) -> void:
 		var timeout := session.time_limit > 0 and session.time_left() <= 0
 		col.add_child(UI.label("Time's up" if timeout else "Game over", 46, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
 		var why := "You ran out of time." if timeout else ("One mistake ends a Mistake-free Challenge." if session.mode == "mistake_free" \
-			else "You made %d mistakes." % session.mistakes)
+			else "You've used all your lives.")
 		col.add_child(UI.wrap_label(why, 27, "muted", HORIZONTAL_ALIGNMENT_CENTER))
 		col.add_child(UI.label("Progress %d%%" % int(session.progress() * 100), 26, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
-		if not _second_chance_used and session.mode != "mistake_free":
-			var txt := ("+60 seconds" if timeout else "Second chance") + (" (watch ad)" if not Monetization.ads_removed() else "")
+		if session.mode != "mistake_free" and (not timeout or not _second_chance_used):
+			var txt := ("+60 seconds" if timeout else "+%d lives" % Monetization.AD_REVIVE_LIVES) + (" · watch ad" if not Monetization.ads_removed() else "")
 			var cont := UI.button(txt, "primary", 30, "video" if not Monetization.ads_removed() else "heart")
 			cont.pressed.connect(_second_chance.bind(timeout))
 			col.add_child(cont)
@@ -757,11 +845,12 @@ func _show_end(won: bool) -> void:
 
 func _second_chance(timeout: bool) -> void:
 	var revive := func():
-		_second_chance_used = true
 		if timeout:
+			_second_chance_used = true
 			session.time_bonus += 60.0
 		else:
-			session.max_mistakes += 1
+			session.max_mistakes += Monetization.AD_REVIVE_LIVES
+			_last_life_warned = false
 		session.finished_flag = false
 		session.won = false
 		Monetization.set_game_active(true)
@@ -770,10 +859,8 @@ func _second_chance(timeout: bool) -> void:
 		Sfx.play("reward")
 		_refresh_all()
 		_save()
-	if Monetization.ads_removed():
-		revive.call()
-		return
-	Monetization._show_rewarded_provider(func(ok):
+	var reward := "get 60 more seconds" if timeout else "get %d more lives" % Monetization.AD_REVIVE_LIVES
+	Monetization.show_rewarded(reward, func(ok):
 		if ok:
 			revive.call()
 		else:

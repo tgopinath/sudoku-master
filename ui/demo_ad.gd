@@ -11,7 +11,7 @@ var _close: Button
 var _done := false
 
 
-func setup(rewarded: bool, cb: Callable) -> void:
+func setup(rewarded: bool, cb: Callable, reward_text := "earn 1 hint") -> void:
 	_rewarded = rewarded
 	_cb = cb
 	_left = 5.0 if rewarded else 3.0
@@ -44,7 +44,7 @@ func setup(rewarded: bool, cb: Callable) -> void:
 	col.add_child(h)
 	var s := Label.new()
 	s.text = "This is a placeholder ad card shown by the offline demo provider." if not rewarded \
-		else "Watch to the end to earn 1 hint."
+		else "Watch to the end to %s." % reward_text
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.add_theme_color_override("font_color", Color("b8c1d3"))

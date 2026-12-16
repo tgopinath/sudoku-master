@@ -43,6 +43,8 @@ func _ready() -> void:
 		func(): _start({"mode": "weekly", "key": wk})))
 	content.add_child(grid)
 	content.add_child(UI.nav_row("gift", "Friend's puzzle", _friend_puzzle, "Paste a code"))
+	if not Monetization.ads_removed():
+		content.add_child(UI.nav_row("video", "Free hint", _free_hint, UI.plural(Monetization.hints(), "hint")))
 
 	if not Store.section("meta").get("onboarded", false):
 		_show_onboarding.call_deferred()
@@ -225,6 +227,18 @@ func _start(params: Dictionary) -> void:
 					go.call())
 	else:
 		go.call()
+
+
+## Opt-in rewarded ad from Home: +1 hint.
+func _free_hint() -> void:
+	Router.confirm("Free hint", "Watch a short ad to get 1 hint. You have %s now." % UI.plural(Monetization.hints(), "hint"),
+		"Watch ad", "Not now", func(yes):
+			if yes:
+				Monetization.request_rewarded_hint(func(ok):
+					if ok:
+						Sfx.play("reward")
+						Router.toast("+1 hint")
+						Router.rebuild_current()))
 
 
 ## Paste a puzzle code a friend shared (from the pause menu of their game).
