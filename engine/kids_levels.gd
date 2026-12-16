@@ -5,43 +5,44 @@ class_name KidsLevels
 ## rules (units): rows, columns and/or boxes that must hold each digit once.
 ## Gaps are chosen so the grid can always be finished with simple steps only
 ## (a cell with one possible digit, or a digit with one possible cell), so a child
-## never has to guess. Progress: 2 stars on a level opens the next one.
+## never has to guess. Progress: 2 stars on a level opens the next one in its
+## world; passing `need` levels of a world opens the next world.
 
-## kind: "row" = one row of N; "box" = one box of N; "grid" = full N×N Sudoku.
+## kind: "row" / "col" = one line of N; "box" = one box of N; "square" = N×N where
+## rows and columns hold every number once (no boxes); "grid" = full N×N Sudoku.
+## need = levels a child must pass (2+ stars) in the world before to open this one.
 const WORLDS := [
-	{"name": "Number Line", "color": "f9c74f", "tip": "Every number shows up once. Find the one that's missing!"},
-	{"name": "Little Box", "color": "90be6d", "tip": "A box holds every number once, just like the line."},
-	{"name": "Mini Sudoku", "color": "4cc9f0", "tip": "Now each row, each column and each box needs every number once."},
-	{"name": "Bigger Sudoku", "color": "f8961e", "tip": "Six numbers now. Look along the row, then down the column."},
-	{"name": "Real Sudoku", "color": "b388eb", "tip": "The real thing! Numbers 1 to 9. You've trained for this."},
+	{"name": "Number Line", "color": "f9c74f", "need": 0, "tip": "Every number shows up once. Find the one that's missing!"},
+	{"name": "Little Box", "color": "90be6d", "need": 5, "tip": "A box holds every number once, just like the line."},
+	{"name": "Number Square", "color": "f28482", "need": 4, "tip": "Each row and each column holds every number once."},
+	{"name": "Mini Sudoku", "color": "4cc9f0", "need": 4, "tip": "Now rows, columns and boxes all need every number once."},
+	{"name": "Bigger Sudoku", "color": "f8961e", "need": 5, "tip": "Six numbers now. Look along the row, then down the column."},
+	{"name": "Real Sudoku", "color": "b388eb", "need": 5, "tip": "The real thing! Numbers 1 to 9. You've trained for this."},
+	{"name": "Sudoku Champion", "color": "43aa8b", "need": 5, "tip": "Lots of gaps. Find the easy ones first, then the rest get easier."},
 ]
 
-const LEVELS := [
-	# Number Line (a single row or box can only have one gap, or it has two answers)
-	{"world": 0, "kind": "row", "n": 3, "gaps": 1},
-	{"world": 0, "kind": "row", "n": 4, "gaps": 1},
-	{"world": 0, "kind": "row", "n": 6, "gaps": 1},
-	{"world": 0, "kind": "row", "n": 9, "gaps": 1},
-	# Little Box
-	{"world": 1, "kind": "box", "n": 4, "br": 2, "bc": 2, "gaps": 1},
-	{"world": 1, "kind": "box", "n": 6, "br": 2, "bc": 3, "gaps": 1},
-	{"world": 1, "kind": "box", "n": 9, "br": 3, "bc": 3, "gaps": 1},
-	# Mini Sudoku 4×4
-	{"world": 2, "kind": "grid", "n": 4, "br": 2, "bc": 2, "gaps": 1},
-	{"world": 2, "kind": "grid", "n": 4, "br": 2, "bc": 2, "gaps": 3},
-	{"world": 2, "kind": "grid", "n": 4, "br": 2, "bc": 2, "gaps": 6},
-	{"world": 2, "kind": "grid", "n": 4, "br": 2, "bc": 2, "gaps": 8},
-	# 6×6 (boxes of 2 rows × 3 columns)
-	{"world": 3, "kind": "grid", "n": 6, "br": 2, "bc": 3, "gaps": 5},
-	{"world": 3, "kind": "grid", "n": 6, "br": 2, "bc": 3, "gaps": 9},
-	{"world": 3, "kind": "grid", "n": 6, "br": 2, "bc": 3, "gaps": 13},
-	{"world": 3, "kind": "grid", "n": 6, "br": 2, "bc": 3, "gaps": 17},
-	# 9×9
-	{"world": 4, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": 12},
-	{"world": 4, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": 20},
-	{"world": 4, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": 28},
-	{"world": 4, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": 36},
-]
+static var LEVELS: Array = _build_levels()
+
+
+static func _build_levels() -> Array:
+	var out := []
+	# A single line or box can only have one gap, or it would have two answers.
+	for spec in [["row", 3], ["row", 4], ["row", 5], ["col", 5], ["row", 6], ["col", 7], ["row", 8], ["row", 9]]:
+		out.append({"world": 0, "kind": spec[0], "n": spec[1], "gaps": 1})
+	for b in [[2, 2], [2, 3], [3, 2], [3, 3], [3, 3], [3, 3]]:
+		out.append({"world": 1, "kind": "box", "n": b[0] * b[1], "br": b[0], "bc": b[1], "gaps": 1})
+	for q in [[3, 1], [3, 2], [3, 3], [3, 4], [4, 3], [4, 6]]:
+		out.append({"world": 2, "kind": "square", "n": q[0], "br": 1, "bc": q[0], "gaps": q[1]})
+	for g in [1, 2, 3, 4, 5, 6, 7, 8]:
+		out.append({"world": 3, "kind": "grid", "n": 4, "br": 2, "bc": 2, "gaps": g})
+	for g in [4, 6, 8, 10, 12, 14, 16, 18]:
+		out.append({"world": 4, "kind": "grid", "n": 6, "br": 2, "bc": 3, "gaps": g})
+	for g in [8, 12, 16, 20, 24, 28, 32, 36]:
+		out.append({"world": 5, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": g})
+	for g in [38, 40, 42, 44, 46, 48]:
+		out.append({"world": 6, "kind": "grid", "n": 9, "br": 3, "bc": 3, "gaps": g})
+	return out
+
 
 const PASS_STARS := 2
 
@@ -64,34 +65,82 @@ static func _store() -> Node:
 
 static func _save() -> Dictionary:
 	var s: Dictionary = _store().section("kids")
-	if not s.has("stars"):
-		s["stars"] = {}
+	if not s.has("stars_v2"):   # v2: 7 worlds / 50 levels (v1 indexes no longer match)
+		s["stars_v2"] = {}
 	return s
 
 
 static func stars(level: int) -> int:
-	return int(_save().stars.get(str(level), 0))
+	return int(_save().stars_v2.get(str(level), 0))
 
 
-static func record(level: int, got: int) -> bool:
-	## Keeps the best result. Returns true when this result opened a new level.
-	var before := stars(level)
-	if got > before:
-		_save().stars[str(level)] = got
-		_store().mark_dirty()
-	return before < PASS_STARS and got >= PASS_STARS and level + 1 < LEVELS.size()
+static func passed(level: int) -> bool:
+	return stars(level) >= PASS_STARS
+
+
+static func levels_in(world: int) -> Array:
+	var out := []
+	for i in LEVELS.size():
+		if LEVELS[i].world == world:
+			out.append(i)
+	return out
+
+
+static func passed_in(world: int) -> int:
+	var n := 0
+	for i in levels_in(world):
+		if passed(i):
+			n += 1
+	return n
+
+
+static func world_unlocked(world: int) -> bool:
+	return world == 0 or passed_in(world - 1) >= int(WORLDS[world].need)
 
 
 static func unlocked(level: int) -> bool:
-	return level == 0 or stars(level - 1) >= PASS_STARS
+	## A world opens after `need` passes in the world before; inside a world,
+	## each level opens when the one before it has 2 stars.
+	var w: int = LEVELS[level].world
+	if not world_unlocked(w):
+		return false
+	return levels_in(w)[0] == level or passed(level - 1)
+
+
+static func record(level: int, got: int) -> Dictionary:
+	## Keeps the best result. Returns {next: level opened now or -1, world: world opened now or -1}.
+	var worlds_before := []
+	for w in WORLDS.size():
+		worlds_before.append(world_unlocked(w))
+	var next_before := level + 1 < LEVELS.size() and unlocked(level + 1)
+	if got > stars(level):
+		_save().stars_v2[str(level)] = got
+		_store().mark_dirty()
+	var out := {"next": -1, "world": -1}
+	if level + 1 < LEVELS.size() and not next_before and unlocked(level + 1):
+		out.next = level + 1
+	for w in WORLDS.size():
+		if not worlds_before[w] and world_unlocked(w):
+			out.world = w
+	return out
+
+
+static func next_level(level: int) -> int:
+	## Where "keep playing" goes after a pass: the next level, if it's open.
+	if level + 1 < LEVELS.size() and unlocked(level + 1):
+		return level + 1
+	return -1
 
 
 static func current_level() -> int:
-	## The first level that isn't passed yet (or the last one).
+	## The first open level that isn't passed yet (or the last open one).
+	var last := 0
 	for i in LEVELS.size():
-		if stars(i) < PASS_STARS:
-			return i
-	return LEVELS.size() - 1
+		if unlocked(i):
+			last = i
+			if not passed(i):
+				return i
+	return last
 
 
 static func total_stars() -> int:
@@ -125,6 +174,10 @@ static func make(level: int) -> Dictionary:
 			p.rows = 1
 			p.cols = n
 			p.solution = _shuffled(n)
+		"col":
+			p.rows = n
+			p.cols = 1
+			p.solution = _shuffled(n)
 		"box":
 			p.rows = p.br
 			p.cols = p.bc
@@ -135,6 +188,12 @@ static func make(level: int) -> Dictionary:
 			p.solution = _full_grid(n, p.br, p.bc)
 	p.units = _units(L.kind, p.rows, p.cols, p.br, p.bc)
 	p.values = _carve(p.solution, p.units, n, int(L.gaps))
+	# Big levels: if this shuffle can't give that many easy gaps, try a new grid.
+	var tries := 0
+	while p.values.count(0) < int(L.gaps) and tries < 30 and L.kind in ["grid", "square"]:
+		tries += 1
+		p.solution = _full_grid(n, p.br, p.bc)
+		p.values = _carve(p.solution, p.units, n, int(L.gaps))
 	return p
 
 
@@ -176,7 +235,7 @@ static func _full_grid(n: int, br: int, bc: int) -> Array:
 
 static func _units(kind: String, rows: int, cols: int, br: int, bc: int) -> Array:
 	var units := []
-	if kind == "row" or kind == "box":
+	if kind in ["row", "col", "box"]:
 		units.append(range(rows * cols))
 		return units
 	for r in rows:
@@ -189,6 +248,8 @@ static func _units(kind: String, rows: int, cols: int, br: int, bc: int) -> Arra
 		for r in rows:
 			u.append(r * cols + c)
 		units.append(u)
+	if kind != "grid":   # a Number Square has rows and columns only
+		return units
 	for b0 in range(0, rows, br):
 		for b1 in range(0, cols, bc):
 			var u := []

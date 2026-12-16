@@ -309,7 +309,7 @@ static func section_title(text: String) -> Label:
 
 
 static func bottom_nav(active: String) -> Control:
-	var tabs := [["home", "home", "Home"], ["daily", "calendar", "Daily"], ["stats", "chart", "Stats"], ["settings", "settings", "Settings"]]
+	var tabs := [["home", "home", "Home"], ["kids", "star", "Kids"], ["daily", "calendar", "Daily"], ["stats", "chart", "Stats"], ["settings", "settings", "Settings"]]
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Th.c.bg

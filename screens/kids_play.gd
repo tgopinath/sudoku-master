@@ -29,6 +29,11 @@ var _progress: ProgressBar
 var _progress_lbl: Label
 var _gaps_total := 0
 var _done := false
+const AUTO_SECONDS := 4.0
+var _auto_btn: Button
+var _auto_label := ""
+var _auto_left := 0.0
+var _auto_target := -1
 
 
 func setup(params: Dictionary) -> void:
@@ -268,7 +273,7 @@ func _finish() -> void:
 	_show_result(got, opened)
 
 
-func _show_result(got: int, opened: bool) -> void:
+func _show_result(got: int, opened: Dictionary) -> void:
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -294,33 +299,48 @@ func _show_result(got: int, opened: bool) -> void:
 	col.add_child(stars)
 
 	var passed := got >= KidsLevels.PASS_STARS
-	var last := level + 1 >= KidsLevels.LEVELS.size()
+	var nxt := KidsLevels.next_level(level) if passed else -1
+	var last := passed and nxt < 0
 	var title: String = {3: "Perfect! You're a superstar!", 2: "Great job!", 1: "You solved it!"}[got]
 	col.add_child(UI.wrap_label(title, 44, "text", HORIZONTAL_ALIGNMENT_CENTER))
 	var msg := ""
-	if passed and last:
-		msg = "You finished every level. You're a real Sudoku player now!"
-	elif opened:
-		var nw: int = KidsLevels.LEVELS[level + 1].world
-		msg = "Level %d is open!" % (level + 2)
-		if nw != KidsLevels.LEVELS[level].world:
-			msg = "A new world is open: %s!" % KidsLevels.WORLDS[nw].name
+	var w: int = KidsLevels.LEVELS[level].world
+	if last:
+		msg = "You finished every level. You're a real Sudoku champion!"
+	elif int(opened.world) >= 0:
+		msg = "Hooray! A new world is open: %s!" % KidsLevels.WORLDS[opened.world].name
 	elif passed:
-		msg = "Want to try for 3 stars, or keep going?"
+		msg = "Level %d is open!" % (nxt + 1) if int(opened.next) >= 0 else "Want to try for 3 stars, or keep going?"
+		if w + 1 < KidsLevels.WORLDS.size() and not KidsLevels.world_unlocked(w + 1):
+			var left: int = int(KidsLevels.WORLDS[w + 1].need) - KidsLevels.passed_in(w)
+			msg += " Pass %d more to open %s." % [left, KidsLevels.WORLDS[w + 1].name]
 	else:
 		msg = "That was hard, and you didn't give up! Get 2 stars to open the next level. The glowing number will help you. You can do it!"
 	col.add_child(UI.wrap_label(msg, 28, "muted", HORIZONTAL_ALIGNMENT_CENTER))
 
-	if passed and not last:
-		var nxt := UI.button("Next level", "primary", 32, "play")
-		nxt.pressed.connect(func(): Sfx.play("tap"); Router.replace("kids_play", {"level": level + 1}))
-		col.add_child(nxt)
-	var again := UI.button("Try again" if not passed else "Play again", "primary" if not passed else "secondary", 30, "restart")
-	again.pressed.connect(func(): Sfx.play("tap"); Router.replace("kids_play", {"level": level}))
-	col.add_child(again)
-	var map := UI.button("Level map", "ghost", 28, "home")
-	map.pressed.connect(func(): Sfx.play("tap"); Router.back())
-	col.add_child(map)
+	# Keep the flow going: the next level (or a fresh try) starts by itself after
+	# a short countdown. Stop is always there, big and clear.
+	var auto_level := nxt if passed else level
+	var auto := not last
+	var go := UI.button("", "primary", 32, "play")
+	go.pressed.connect(func(): _auto_go(auto_level))
+	if auto:
+		col.add_child(go)
+	_auto_btn = go
+	_auto_label = "Next level" if passed else "Try again"
+	_auto_left = AUTO_SECONDS + 1.6   # stars animate first
+	_auto_target = auto_level if auto else -1
+	_update_auto()
+	if passed and auto:
+		var again := UI.button("Play this level again", "ghost", 26, "restart")
+		again.pressed.connect(func(): _auto_go(level))
+		col.add_child(again)
+	var stop := UI.button("Stop for now" if auto else "Level map", "secondary", 30, "home")
+	stop.pressed.connect(func():
+		_auto_target = -1
+		Sfx.play("tap")
+		Router.back())
+	col.add_child(stop)
 
 	center.add_child(UI.card(col, 36, 36, "bg", 34))
 	add_child(layer)
@@ -337,6 +357,30 @@ func _show_result(got: int, opened: bool) -> void:
 		t.tween_property(s, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if passed:
 		t.tween_callback(func(): Sfx.play("win"))
+
+
+func _process(delta: float) -> void:
+	if _auto_target < 0:
+		return
+	_auto_left -= delta
+	_update_auto()
+	if _auto_left <= 0.0:
+		_auto_go(_auto_target)
+
+
+func _update_auto() -> void:
+	if _auto_btn == null:
+		return
+	var n := ceili(minf(_auto_left, AUTO_SECONDS))
+	_auto_btn.text = "%s in %d…" % [_auto_label, maxi(n, 1)] if _auto_target >= 0 else _auto_label
+
+
+func _auto_go(target: int) -> void:
+	if target < 0 or is_queued_for_deletion():
+		return
+	_auto_target = -1
+	Sfx.play("tap")
+	Router.replace("kids_play", {"level": target})
 
 
 func _dev_solve(slips: int) -> void:

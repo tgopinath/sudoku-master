@@ -13,11 +13,9 @@ var _current_btn: Control
 
 
 func _ready() -> void:
-	var col := UI.screen_root(self)
-	col.add_child(UI.app_bar("Kids Mode", func(): Router.back()))
-	var content := UI.vbox(24)
-	var sc := UI.scroll(UI.margin(content, 32, 8, 32, 48))
-	col.add_child(sc)
+	# A main tab (bottom bar → Kids), so it has the tab bar instead of a back button.
+	var content := UI.tab_screen(self, "kids", "Kids Mode")
+	var sc: ScrollContainer = content.get_parent().get_parent()
 
 	content.add_child(_header())
 	var cur := KidsLevels.current_level()
@@ -53,13 +51,26 @@ func _world(w: int, cur: int) -> Control:
 	head.add_child(UI.label("World %d · %s" % [w + 1, info.name], 30, "text", true))
 	col.add_child(head)
 	col.add_child(UI.wrap_label(info.tip, 24, "muted"))
+	var lv := KidsLevels.levels_in(w)
+	if KidsLevels.world_unlocked(w):
+		col.add_child(UI.label("%d of %d levels passed" % [KidsLevels.passed_in(w), lv.size()], 23, "muted", true))
+	else:
+		# Locked world: say exactly what opens it, and how close the child is.
+		var need: int = info.need
+		var have := mini(KidsLevels.passed_in(w - 1), need)
+		var req := UI.hbox(12)
+		var lock := UI.tex("lock", 34, "muted")
+		lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		req.add_child(lock)
+		req.add_child(UI.wrap_label("Pass %d levels in %s to open (%d of %d)" % [need, KidsLevels.WORLDS[w - 1].name, have, need], 24, "text"))
+		col.add_child(req)
+		col.add_child(UI.progress_bar(float(have) / need, "success", 12))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 16)
-	for i in KidsLevels.LEVELS.size():
-		if KidsLevels.LEVELS[i].world == w:
-			grid.add_child(_level_button(i, cur, Color(info.color)))
+	for i in lv:
+		grid.add_child(_level_button(i, cur, Color(info.color)))
 	col.add_child(grid)
 	var card := UI.card(col, 24, 24)
 	var sb: StyleBoxFlat = card.get_theme_stylebox("panel")

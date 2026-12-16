@@ -19,6 +19,7 @@ func _ready() -> void:
 	var content := UI.tab_screen(self, "home", "Sudoku Master", [trophy, store])
 
 	content.add_child(_daily_card())
+	content.add_child(_kids_card())
 	var saved := Store.section("current_game")
 	if saved.has("puzzle"):
 		content.add_child(_continue_card(saved))
@@ -27,7 +28,6 @@ func _ready() -> void:
 	new_game.custom_minimum_size.y = 112
 	new_game.pressed.connect(func(): Sfx.play("tap"); pick_difficulty("classic"))
 	content.add_child(new_game)
-	content.add_child(_kids_card())
 
 	content.add_child(UI.spacer(4))
 	content.add_child(UI.section_title("Challenges"))
@@ -56,36 +56,112 @@ func _show_onboarding() -> void:
 	Router.show_overlay(ob)
 
 
+const KIDS_BG := Color("4527c9")      # deep violet: white text is 8.9:1 (WCAG AAA)
+const KIDS_INK := Color("1d2433")
+const KIDS_TILES := ["ffd6d6", "fff1a8", "c4eef2", "d3f2c4"]
+
+
 func _kids_card() -> Control:
-	## Kids mode: learn Sudoku step by step (no ads, no timer, no lives).
+	## Kids Mode hero card: big, colourful and easy to spot for a child.
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = 136
-	UI._style_button(b, Color("fff1a8"), Color("1d2433"), 26)
-	var row := UI.hbox(22)
+	b.custom_minimum_size.y = 380
+	UI._style_button(b, KIDS_BG, Color.WHITE, 32)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var sb: StyleBoxFlat = b.get_theme_stylebox(st)
+		sb.shadow_color = Color(KIDS_BG, 0.35)
+		sb.shadow_size = 18
+		sb.shadow_offset = Vector2(0, 8)
+
+	# Confetti dots behind the content.
+	var confetti := Control.new()
+	confetti.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confetti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	confetti.draw.connect(func():
+		var sz := confetti.size
+		var dots := [[0.06, 0.12, 7, "ffd6d6"], [0.44, 0.08, 9, "fff1a8"], [0.58, 0.88, 8, "c4eef2"],
+			[0.92, 0.10, 10, "d3f2c4"], [0.36, 0.92, 6, "ffe2b8"], [0.97, 0.62, 7, "e2d3ff"], [0.03, 0.80, 9, "fff1a8"]]
+		for d in dots:
+			confetti.draw_circle(Vector2(sz.x * d[0], sz.y * d[1]), d[2], Color(d[3], 0.9)))
+	b.add_child(confetti)
+
+	var row := UI.hbox(16)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 28
-	row.offset_right = -24
+	row.offset_left = 34
+	row.offset_right = -26
+	row.offset_top = 28
+	row.offset_bottom = -28
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var star := UI.tex("star", 56, "text")
-	star.modulate = Color("b7791f")
-	star.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(star)
-	var col := UI.vbox(2)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for spec in [["Kids Mode", 30, true], ["Learn Sudoku step by step · %d★" % KidsLevels.total_stars(), 23, false]]:
-		var l := UI.fit(UI.label(spec[0], spec[1], "text", spec[2]))
-		l.add_theme_color_override("font_color", Color("1d2433"))   # dark ink on yellow: WCAG AAA
-		col.add_child(l)
-	row.add_child(col)
-	var chev := UI.tex("chevron", 34, "text")
-	chev.modulate = Color("1d2433")
-	row.add_child(chev)
 	b.add_child(row)
+
+	var col := UI.vbox(10)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", Th.pad(Th.box(Color.WHITE, 16), 14, 4))
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(_kids_label("FOR KIDS", 20, KIDS_BG, true))
+	col.add_child(chip)
+	col.add_child(_kids_label("Kids Mode", 46, Color.WHITE, true))
+	var sub := _kids_label("Learn Sudoku one tiny step at a time", 24, Color.WHITE, false)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size.x = 10
+	col.add_child(sub)
+	var stars := UI.hbox(8)
+	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st_icon := UI.tex("star", 32, "text")
+	st_icon.modulate = Color("ffd54a")
+	stars.add_child(st_icon)
+	stars.add_child(_kids_label("%d of %d stars" % [KidsLevels.total_stars(), KidsLevels.LEVELS.size() * 3], 24, Color.WHITE, true))
+	col.add_child(stars)
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", Th.pad(Th.box(Color.WHITE, 30), 26, 10))
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var started := KidsLevels.total_stars() > 0
+	pill.add_child(_kids_label(("Play level %d" % (KidsLevels.current_level() + 1)) if started else "Start playing", 26, KIDS_BG, true))
+	col.add_child(UI.spacer(4))
+	col.add_child(pill)
+	row.add_child(col)
+
+	# Tilted number tiles.
+	var tiles := Control.new()
+	tiles.custom_minimum_size = Vector2(190, 190)
+	tiles.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var spots := [[Vector2(10, 8), -0.16], [Vector2(98, 0), 0.12], [Vector2(2, 98), 0.1], [Vector2(96, 92), -0.1]]
+	for k in 4:
+		var t := PanelContainer.new()
+		t.add_theme_stylebox_override("panel", Th.box(Color(KIDS_TILES[k]), 18))
+		t.size = Vector2(84, 84)
+		t.custom_minimum_size = Vector2(84, 84)
+		t.position = spots[k][0]
+		t.pivot_offset = Vector2(42, 42)
+		t.rotation = spots[k][1]
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var n := _kids_label(str(k + 1), 50, KIDS_INK, true)
+		n.add_theme_font_override("font", Th.font_digits)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		t.add_child(n)
+		tiles.add_child(t)
+		var bob := t.create_tween().set_loops()
+		bob.tween_interval(0.25 * k)
+		bob.tween_property(t, "position:y", spots[k][0].y - 6, 0.7).set_trans(Tween.TRANS_SINE)
+		bob.tween_property(t, "position:y", spots[k][0].y, 0.7).set_trans(Tween.TRANS_SINE)
+	row.add_child(tiles)
+
 	UI.press_fx(b)
-	b.pressed.connect(func(): Sfx.play("tap"); Router.go("kids"))
+	b.pressed.connect(func(): Sfx.play("tap"); Router.reset_to("kids"))
 	return b
+
+
+func _kids_label(text: String, size: int, color: Color, bold: bool) -> Label:
+	var l := UI.label(text, size, "text", bold)
+	l.add_theme_color_override("font_color", color)
+	return l
 
 
 func _daily_card() -> Control:
