@@ -5,6 +5,9 @@ extends Control
 ##   {mode: "daily", key: "2026-12-08"}              daily puzzle
 ##   {mode: "weekly", key: "2026-W50"}               weekly challenge
 ##   {mode: "quick"} / {mode: "time_attack", difficulty} / {mode: "mistake_free", difficulty}
+##   {mode: "classic", difficulty, number: 1234}     library puzzle "Hard #1234"
+##   {mode: "killer", difficulty[, number]}          Killer Sudoku
+##   {mode: "event", key: "winter-2026", index: 3}   seasonal event puzzle
 
 var params := {}
 var session: GameSession
@@ -36,6 +39,9 @@ var _banner_text: Label
 var _pause_layer: Control
 var _end_layer: Control
 var _board_holder: Control
+var _cage_row: Control
+var _cage_text: Label
+var _cage_btn: Button
 
 
 func setup(p: Dictionary) -> void:
@@ -88,10 +94,49 @@ func _load_session() -> bool:
 				if pz.is_empty():
 					return false
 				diff = pz.difficulty
+			"killer":
+				if not diff in Killer.DIFFICULTIES:
+					diff = "medium"
+				var n := int(params.get("number", 0))
+				if n > 0:
+					pz = Killer.from_bank(diff, n)
+				else:
+					var rng := RandomNumberGenerator.new()
+					rng.randomize()
+					pz = Killer.pick(diff, rng)
+				if pz.is_empty():
+					return false
+				if pz.has("number"):
+					pz["label"] = "Killer %s #%d" % [Killer.NAMES[diff], pz.number]
+			"event":
+				var specs := Seasons.puzzle_specs(key)
+				var idx := int(params.get("index", 0))
+				if idx < 0 or idx >= specs.size():
+					return false
+				pz = Seasons.make_puzzle(specs[idx])
+				if pz.is_empty():
+					return false
+				diff = specs[idx].difficulty
+				pz["label"] = specs[idx].title
+				key = "%s:%d" % [key, idx]
 			_:
-				pz = PuzzleBank.random_puzzle(diff)
+				pz = {}
+				if PuzzleLibrary.count(diff) > 0:
+					var n := int(params.get("number", 0))
+					if n <= 0:
+						var rng := RandomNumberGenerator.new()
+						rng.randomize()
+						n = PuzzleLibrary.random_number(diff, rng, Store.section("library").get(diff, []))
+					pz = PuzzleLibrary.get_puzzle(diff, n)
+					if not pz.is_empty():
+						pz["label"] = "%s #%d" % [Stats.DIFF_NAMES.get(diff, ""), n]
+				if pz.is_empty():
+					pz = PuzzleBank.random_puzzle(diff)
 		session = GameSession.create(pz.puzzle, pz.solution, diff, mode)
 		session.key = key
+		session.label = String(pz.get("label", ""))
+		if pz.has("cages"):
+			session.set_cages(pz.cages)
 		session.auto_check = bool(Settings.get_value("auto_check")) or mode in ["mistake_free", "time_attack"]
 	if session.mode in ["mistake_free", "time_attack"]:
 		session.auto_check = true
@@ -113,6 +158,10 @@ func _build() -> void:
 	if session.mode == "daily":
 		var p := DateUtil.parts(session.key)
 		title = "%s %d" % [DateUtil.month_name(p.month), p.day]
+	elif session.mode == "event":
+		title = session.label
+	elif session.label != "":
+		title = session.label
 	col.add_child(UI.app_bar(title, func(): Router.back(), [pause_btn]))
 
 	# Hint banner floats over the info row (zero-height holder) so showing it
@@ -168,7 +217,10 @@ func _build() -> void:
 	board_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(board_wrap)
 
-	col.add_child(UI.spacer(12))
+	if session.is_killer():
+		col.add_child(_build_cage_helper())
+	else:
+		col.add_child(UI.spacer(12))
 	_build_controls(col)
 
 	_refresh_all()
@@ -341,6 +393,55 @@ func _build_controls(col: VBoxContainer) -> void:
 		col.add_child(UI.margin(row, 20, 0, 20, 24))
 
 
+func _build_cage_helper() -> Control:
+	## Killer cage-sum helper: the digit sets that can still fill the selected
+	## cell's cage, and a button that writes them into the cage's notes.
+	var row := UI.hbox(12)
+	_cage_text = UI.label("", 22, "muted")
+	_cage_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cage_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cage_text.custom_minimum_size = Vector2(10, 56)
+	_cage_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cage_text.max_lines_visible = 2
+	row.add_child(_cage_text)
+	_cage_btn = UI.button("Cage notes", "secondary", 22, "pencil")
+	_cage_btn.custom_minimum_size = Vector2(0, 60)
+	_cage_btn.pressed.connect(func():
+		if session.cage_notes(board.selected):
+			Sfx.play("note")
+			_refresh_all()
+		else:
+			Router.toast("The notes in this cage are already up to date."))
+	row.add_child(_cage_btn)
+	_cage_row = UI.margin(row, 28, 8, 28, 6)
+	return _cage_row
+
+
+func _refresh_cage_helper() -> void:
+	if _cage_text == null:
+		return
+	var cage := session.cage_at(board.selected)
+	if cage.is_empty():
+		_cage_text.text = "Tap a cell to see the digit sets its cage can use."
+		_cage_btn.disabled = true
+		return
+	var opts := Killer.cage_options(session.values, cage)
+	var sets: Array = []
+	for o in opts:
+		var t := ""
+		for d in o:
+			t += Sudoku.sym(d)
+		sets.append(t)
+	var head := "Cage %d · %s: " % [cage.sum, UI.plural(cage.cells.size(), "cell")]
+	if sets.is_empty():
+		_cage_text.text = head + "no set fits — check the digits in this cage."
+	elif sets.size() > 8:
+		_cage_text.text = head + "  ".join(sets.slice(0, 8)) + "  +%d more" % (sets.size() - 8)
+	else:
+		_cage_text.text = head + "  ".join(sets)
+	_cage_btn.disabled = session.finished_flag
+
+
 func _attach_badge(b: Button, text: String, color: Color) -> PanelContainer:
 	var bd := UI.badge(text, color)
 	b.add_child(bd)
@@ -405,6 +506,7 @@ func _refresh_tools() -> void:
 		hl.text = "AD" if not Monetization.ads_removed() else "+"
 		_hint_badge.add_theme_stylebox_override("panel", Th.pad(Th.box(Th.c.gold, 20, 3, Th.c.bg), 10, 1))
 	_btn_hint.disabled = session.finished_flag
+	_refresh_cage_helper()
 
 
 func _refresh_keys() -> void:
@@ -675,7 +777,8 @@ func _show_pause() -> void:
 		var code := ShareCode.encode(session.puzzle, session.difficulty)
 		DisplayServer.clipboard_set("Try this Sudoku in Sudoku Master. In the app: Home, Friend's puzzle, then paste:\n" + code)
 		Router.toast("Puzzle code copied. Send it to a friend.", 2.6))
-	col.add_child(share)
+	if not session.is_killer():   # share codes carry plain clues only
+		col.add_child(share)
 	var home := UI.button("Save & go home", "ghost", 30, "home")
 	home.pressed.connect(func(): Sfx.play("tap"); Router.back())
 	col.add_child(home)
@@ -713,19 +816,34 @@ func _record_result(won: bool) -> Dictionary:
 	if not session.has_meta("counted") and not params.get("resume", false):
 		session.set_meta("counted", true)
 		Stats.record_start(session.difficulty, session.mode)
-	var out := {"new_best": false, "achievements": [], "bonus": 0}
+	var out := {"new_best": false, "achievements": [], "bonus": 0, "medals": []}
 	if won:
 		var prev_best: int = Stats.of(session.difficulty).best_time
-		Stats.record_win(session.difficulty, session.mode, sec, session.mistakes, session.hints_used)
-		out.new_best = prev_best == 0 or sec < prev_best
+		Stats.record_win(session.difficulty, session.mode, sec, session.mistakes, session.hints_used, not session.is_killer())
+		out.new_best = not session.is_killer() and (prev_best == 0 or sec < prev_best)
 		if session.mode == "daily":
 			var stars := 3 if session.mistakes == 0 and session.hints_used == 0 else (2 if session.mistakes <= 1 else 1)
-			Store.section("daily")[session.key] = {"time": sec, "mistakes": session.mistakes, "stars": stars}
+			Store.section("daily")[session.key] = {"time": sec, "mistakes": session.mistakes, "stars": stars,
+				"solved_on": DateUtil.today()}
 			out.bonus = Stats.record_daily_completion(session.key)
 			if out.bonus > 0:
 				Monetization.add_hints(out.bonus)
 		elif session.mode == "weekly":
 			Store.section("weekly")[session.key] = {"time": sec, "mistakes": session.mistakes}
+		elif session.mode == "event":
+			var cut := session.key.rfind(":")
+			var ek := session.key.substr(0, cut)
+			var ev: Dictionary = Store.section("events").get(ek, {})
+			ev[session.key.substr(cut + 1)] = {"time": sec, "mistakes": session.mistakes}
+			Store.section("events")[ek] = ev
+		elif session.mode == "classic" and session.label.contains("#"):
+			var lib := Store.section("library")
+			var list: Array = lib.get(session.difficulty, [])
+			var num := int(session.label.get_slice("#", 1))
+			if num > 0 and not num in list:
+				list.append(num)
+			lib[session.difficulty] = list
+		out.medals = Seasons.refresh_medals(Store.section("medals"), Store.section("events"), Store.section("daily"))
 		out.achievements = Achievements.evaluate({
 			"won": true, "difficulty": session.difficulty, "mode": session.mode, "seconds": sec,
 			"mistakes": session.mistakes, "hints": session.hints_used, "used_notes": session.used_notes})
@@ -772,7 +890,8 @@ func _show_end(won: bool) -> void:
 		grid.add_child(_info_cell("Time", Stats.fmt_time(maxi(1, int(session.elapsed))), HORIZONTAL_ALIGNMENT_CENTER))
 		grid.add_child(_info_cell("Mistakes", str(session.mistakes), HORIZONTAL_ALIGNMENT_CENTER))
 		grid.add_child(_info_cell("Hints", str(session.hints_used), HORIZONTAL_ALIGNMENT_CENTER))
-		grid.add_child(_info_cell("Best", Stats.fmt_time(Stats.of(session.difficulty).best_time), HORIZONTAL_ALIGNMENT_CENTER))
+		var best_t: int = Stats.mode(session.mode).best_time if session.is_killer() else Stats.of(session.difficulty).best_time
+		grid.add_child(_info_cell("Best", Stats.fmt_time(best_t), HORIZONTAL_ALIGNMENT_CENTER))
 		col.add_child(UI.card(grid, 16, 20))
 		if res.get("new_best", false):
 			col.add_child(UI.label("★ New best time!", 28, "gold", true, HORIZONTAL_ALIGNMENT_CENTER))
@@ -788,6 +907,20 @@ func _show_end(won: bool) -> void:
 			t.add_child(UI.label("Achievement unlocked · +" + UI.plural(a.reward, "hint"), 22, "muted"))
 			row.add_child(t)
 			col.add_child(UI.card(row, 20, 14, "surface2", 18))
+		for m in res.get("medals", []):
+			var mrow := UI.hbox(14)
+			var md := preload("res://ui/medal.gd").new()
+			md.setup(m[1], 52)
+			mrow.add_child(md)
+			var mt := UI.vbox(0)
+			mt.add_child(UI.label("%s medal!" % Seasons.MEDAL_NAMES[m[1]], 26, "text", true))
+			mt.add_child(UI.fit(UI.label(Seasons.medal_title(m[0]) + " · in your trophy case", 22, "muted")))
+			mrow.add_child(mt)
+			col.add_child(UI.card(mrow, 20, 14, "surface2", 18))
+		if session.mode == "event":
+			var ek := session.key.substr(0, session.key.rfind(":"))
+			var n := Seasons.event_progress(Store.section("events"), ek)
+			col.add_child(UI.label("Event progress %d / %d" % [n, Seasons.PUZZLES_PER_EVENT], 24, "accent", true, HORIZONTAL_ALIGNMENT_CENTER))
 		if ach.size() > 2:
 			col.add_child(UI.label("+ %s" % UI.plural(ach.size() - 2, "more achievement"), 23, "accent", true, HORIZONTAL_ALIGNMENT_CENTER))
 		if not Monetization.ads_removed():
@@ -802,7 +935,7 @@ func _show_end(won: bool) -> void:
 					bonus.disabled = true
 			bonus.pressed.connect(func(): Monetization.request_rewarded_hint(on_bonus, Monetization.AD_WIN_HINTS))
 			col.add_child(bonus)
-		var again := UI.button("New game", "primary", 32, "play")
+		var again := UI.button("Back to event" if session.mode == "event" else "New game", "primary", 32, "play")
 		again.pressed.connect(_play_again)
 		col.add_child(again)
 	else:
@@ -893,6 +1026,9 @@ func _dev_finish() -> void:
 
 func _play_again() -> void:
 	Sfx.play("tap")
+	if session.mode == "event":
+		Router.back()
+		return
 	var next := {"mode": session.mode, "difficulty": session.difficulty}
 	if session.mode in ["daily", "weekly"]:
 		next = {"mode": "classic", "difficulty": session.difficulty}

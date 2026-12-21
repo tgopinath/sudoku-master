@@ -93,6 +93,20 @@ func _calendar() -> Control:
 	col.add_child(grid)
 	var dim := DateUtil.days_in_month(_year, _month)
 	col.add_child(UI.label("%d / %d solved this month" % [done_count, dim], 22, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
+	# Monthly medal: longest run of dailies solved on their own day.
+	var run := Seasons.month_streak(daily, _year, _month)
+	var medal := Seasons.medal_for(run, Seasons.MONTH_THRESHOLDS)
+	var mrow := UI.hbox(12)
+	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	var md := preload("res://ui/medal.gd").new()
+	md.setup(medal, 40)
+	mrow.add_child(md)
+	var goal := Seasons.next_threshold(run, Seasons.MONTH_THRESHOLDS)
+	var txt := "Monthly medal · best run %s" % UI.plural(run, "day")
+	if goal > 0:
+		txt += " · %d for %s" % [goal, Seasons.MEDAL_NAMES[Seasons.medal_for(goal, Seasons.MONTH_THRESHOLDS)].to_lower()]
+	mrow.add_child(UI.label(txt, 21, "muted"))
+	col.add_child(mrow)
 	return UI.card(col, 20, 20)
 
 

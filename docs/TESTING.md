@@ -6,7 +6,10 @@
 ~/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script tests/run_tests.gd
 ```
 
-Result on 2026-12-08: **61 passed, 0 failed** (about 15 s).
+Result on 2026-12-21: **134 passed, 0 failed** (about 15 s).
+
+Also run once on 2026-12-21: a full pass over all 10,000 library puzzles (one solution,
+right grade: 0 bad) and all 600 Killer bank puzzles (0 bad).
 
 | Area | What's checked |
 |---|---|
@@ -23,6 +26,13 @@ Result on 2026-12-08: **61 passed, 0 failed** (about 15 s).
 | Modes | Mistake-free ends on the first mistake; Time Attack bonus time and expiry; auto-check off counts no mistakes |
 | Save | Full round-trip through JSON (values, notes, mistakes, timer, hinted cells); corrupt saves rejected |
 | Dates | Rollovers, leap day, weekday, ISO weeks across a year boundary, February lengths |
+| Puzzle library | 10,000+ puzzles, 1,000+ per difficulty, all distinct; 72 sampled across the lists re-checked for one solution and re-graded; #n deterministic; solution rebuilt; out-of-range numbers rejected; unsolved numbers preferred |
+| Killer engine | Cage combination tables, 45-rule digit sets, cage helper sets; solver finds many solutions for loose cages and none for an impossible sum; 9 sampled bank puzzles valid (cages cover the grid, connected, sums match, no repeats, exactly one solution) and within their level; bank entry round-trip |
+| Killer generator | Live generation for Easy, Medium and Hard: unique solution and within level rules (cage size, givens, single cells) |
+| Killer session | Cages in the game model; a repeat inside a cage is flagged; Cage notes keep only digits the sum allows; save/resume keeps cages; hints solve a Killer puzzle |
+| Seasonal events | Windows for each event, including across New Year and the moving Deepavali date; next event; days left; 12 puzzles fixed per event key; every event puzzle builds and is valid; classic and Killer mixed |
+| Medals | 4/8/12 thresholds; medals only upgrade; event and monthly medals computed from progress; catch-up dailies don't extend a monthly run; medals reported once; titles |
+| Avatars | 10+ distinct avatars, each with its own drawing code; cloud-save merge keeps the newer choice and ignores unknown ids |
 
 Other tools:
 
@@ -52,6 +62,11 @@ Each was run and its screenshot reviewed:
 | 3×3 keypad + left-handed + XL text | ✅ (fixed keypad overlap) |
 | All screens at XL text: no horizontal overflow | ✅ (fixed calendar overflow) |
 | App backgrounded while a screen is loading | ✅ (fixed an auto-pause crash) |
+| Home: avatar in the top bar, seasonal event card, Killer and Puzzle library cards; library sheet | ✅ |
+| Killer Hard: dashed cages, sums, selected cage in accent, cage-sum helper + Cage notes; win card | ✅ |
+| Seasonal event screen (art, dates, progress track, medals, 12 puzzles); event win → "Event progress 1 / 12", Back to event | ✅ |
+| Achievements → Medals (event + monthly medals); Daily calendar monthly medal line | ✅ |
+| Settings → Profile; avatar chooser sheet (12 avatars) | ✅ |
 
 ## 3. Android device / emulator
 

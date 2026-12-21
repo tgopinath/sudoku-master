@@ -25,6 +25,10 @@ const TROPHIES := [
 	["daily-streak-7", "7-day daily streak", "📅"],
 	["daily-streak-14", "14-day daily streak", "🗓️"],
 	["daily-streak-30", "30-day daily streak", "🏆"],
+	["killer-solve", "Killer Sudoku solved", "🧮"],
+	["event-medal", "Seasonal event medal", "🏅"],
+	["event-gold", "Seasonal event gold", "🥇"],
+	["month-medal", "Monthly Daily medal", "📆"],
 ]
 
 var _bt: JavaScriptObject = null
@@ -128,6 +132,15 @@ func _check_progress() -> void:
 	var best_daily := int(Stats.daily_meta().best_daily_streak)
 	for n in [3, 7, 14, 30]:
 		earned["daily-streak-%d" % n] = best_daily >= n
+	earned["killer-solve"] = int(Stats.mode("killer").won) > 0
+	var medals := Store.section("medals")
+	for k in medals.keys():
+		if String(k).begins_with("event:"):
+			earned["event-medal"] = true
+			if medals[k] == "gold":
+				earned["event-gold"] = true
+		elif String(k).begins_with("month:"):
+			earned["month-medal"] = true
 	for tr in TROPHIES:
 		var id: String = tr[0]
 		if earned.get(id, false) and not _sent_trophies.has(id):
@@ -158,6 +171,9 @@ func _snapshot() -> Dictionary:
 		"daily_done": daily.size(),
 		"stars": stars,
 		"best_daily_streak": int(Stats.daily_meta().best_daily_streak),
+		"avatar": String(Settings.get_value("avatar")),
+		"avatar_at": int(Settings.get_value("avatar_at")),
+		"medals": Store.section("medals").duplicate(),
 	}
 
 
@@ -191,11 +207,25 @@ func _merge(snap: Dictionary) -> void:
 	if bds > int(m.best_daily_streak):
 		m.best_daily_streak = bds
 		changed = true
+	# Avatar: the newer choice wins (local or cloud).
+	var av := Profile.merge(String(Settings.get_value("avatar")), int(Settings.get_value("avatar_at")),
+		snap.get("avatar"), snap.get("avatar_at"))
+	if av.changed:
+		Settings.set_value("avatar", av.id)
+		Settings.set_value("avatar_at", av.at)
+		changed = true
+	# Medals: keep the best of each.
+	var remote_medals = snap.get("medals", {})
+	if typeof(remote_medals) == TYPE_DICTIONARY:
+		var local := Store.section("medals")
+		for k in remote_medals.keys():
+			if Seasons.award(local, String(k), String(remote_medals[k])):
+				changed = true
 	if changed:
 		Store.mark_dirty()
 		_refresh_ui()
 
 
 func _refresh_ui() -> void:
-	if Router.current_name in ["home", "stats", "achievements"] and Router.current:
+	if Router.current_name in ["home", "stats", "achievements", "settings"] and Router.current:
 		Router.replace(Router.current_name, Router.current.get_meta("params", {}))

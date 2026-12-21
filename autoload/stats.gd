@@ -6,10 +6,11 @@ const DIFF_NAMES := {
 	"beginner": "Beginner", "easy": "Easy", "medium": "Medium",
 	"hard": "Hard", "expert": "Expert", "master": "Master",
 }
-const MODES := ["classic", "daily", "quick", "time_attack", "mistake_free", "weekly"]
+const MODES := ["classic", "daily", "quick", "time_attack", "mistake_free", "weekly", "killer", "event"]
 const MODE_NAMES := {
 	"classic": "Classic", "daily": "Daily Sudoku", "quick": "Quick Challenge",
 	"time_attack": "Time Attack", "mistake_free": "Mistake-free", "weekly": "Weekly Challenge",
+	"killer": "Killer Sudoku", "event": "Seasonal Event", "shared": "Friend's puzzle",
 }
 const DAILY_STREAK_REWARDS := {3: 1, 7: 3, 14: 5, 30: 10}   # streak -> bonus hints
 
@@ -56,11 +57,13 @@ func record_start(diff: String, m: String) -> void:
 	Store.mark_dirty()
 
 
-func record_win(diff: String, m: String, seconds: int, mistakes: int, hints: int) -> void:
+func record_win(diff: String, m: String, seconds: int, mistakes: int, hints: int, count_best := true) -> void:
+	## count_best = false for Killer puzzles, so their times don't mix with
+	## classic best times for the same difficulty (their mode keeps its own).
 	var s := of(diff)
 	s.won += 1
 	s.total_time += seconds
-	if s.best_time == 0 or seconds < s.best_time:
+	if count_best and (s.best_time == 0 or seconds < s.best_time):
 		s.best_time = seconds
 	s.cur_streak += 1
 	s.best_streak = maxi(s.best_streak, s.cur_streak)

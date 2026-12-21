@@ -256,6 +256,9 @@ func _draw() -> void:
 	border.anti_aliasing = true
 	draw_style_box(border, full.grow(bold * 0.5))
 
+	if session.is_killer():
+		_draw_cages(C)
+
 	# Digits
 	var font: Font = Th.font_digits
 	var dsize := int(_cs * 0.6 * clampf(float(Settings.get_value("font_scale")), 0.9, 1.15))
@@ -285,6 +288,10 @@ func _draw() -> void:
 		elif session.notes[i] != 0:
 			var m := session.notes[i]
 			var sub := _cs / 3.0
+			if session.is_killer():
+				# keep notes clear of the dashed cage line and the sum label
+				sub = _cs * 0.25
+				r.position += Vector2(_cs * 0.125, _cs * 0.16)
 			var na := font.get_ascent(nsize)
 			var nd := font.get_descent(nsize)
 			for d in range(1, 10):
@@ -307,3 +314,73 @@ func _draw() -> void:
 		var rr := _cell_rect(i)
 		var col: Color = C.error if session.shows_error(i) else C.accent
 		draw_arc(rr.get_center(), _cs * (0.32 + 0.38 * t), 0.0, TAU, 32, Color(col, 0.55 * (1.0 - t)), maxf(1.5, _cs * 0.06 * (1.0 - t)), true)
+
+
+# ---------- Killer cages ----------
+
+func _draw_cages(C: Dictionary) -> void:
+	## Dashed outline inside each cage, with the cage sum in its top-left cell.
+	var ins := maxf(3.0, _cs * 0.09)
+	var w := maxf(1.0, round(_cs / 40.0))
+	var dash := maxf(3.0, _cs * 0.09)
+	var sel_cage := session.cage_index(selected) if selected >= 0 else -1
+	for i in 81:
+		var k := session.cage_index(i)
+		var col: Color = Color(C.accent, 0.95) if k == sel_cage else Color(C.text, 0.55)
+		var lw := w * (1.6 if k == sel_cage else 1.0)
+		var r := _cell_rect(i)
+		var x0 := r.position.x
+		var y0 := r.position.y
+		var x1 := x0 + _cs
+		var y1 := y0 + _cs
+		var row := i / 9
+		var c := i % 9
+		var L := c == 0 or session.cage_index(i - 1) != k
+		var R := c == 8 or session.cage_index(i + 1) != k
+		var T := row == 0 or session.cage_index(i - 9) != k
+		var B := row == 8 or session.cage_index(i + 9) != k
+		var xa := x0 + (ins if L else 0.0)
+		var xb := x1 - (ins if R else 0.0)
+		var ya := y0 + (ins if T else 0.0)
+		var yb := y1 - (ins if B else 0.0)
+		if T:
+			draw_dashed_line(Vector2(xa, y0 + ins), Vector2(xb, y0 + ins), col, lw, dash)
+		if B:
+			draw_dashed_line(Vector2(xa, y1 - ins), Vector2(xb, y1 - ins), col, lw, dash)
+		if L:
+			draw_dashed_line(Vector2(x0 + ins, ya), Vector2(x0 + ins, yb), col, lw, dash)
+		if R:
+			draw_dashed_line(Vector2(x1 - ins, ya), Vector2(x1 - ins, yb), col, lw, dash)
+		# Inner corners: both sides continue in the cage but the diagonal doesn't.
+		if not L and not T and session.cage_index(i - 10) != k:
+			draw_line(Vector2(x0, y0 + ins), Vector2(x0 + ins, y0 + ins), col, lw)
+			draw_line(Vector2(x0 + ins, y0), Vector2(x0 + ins, y0 + ins), col, lw)
+		if not R and not T and session.cage_index(i - 8) != k:
+			draw_line(Vector2(x1 - ins, y0 + ins), Vector2(x1, y0 + ins), col, lw)
+			draw_line(Vector2(x1 - ins, y0), Vector2(x1 - ins, y0 + ins), col, lw)
+		if not L and not B and session.cage_index(i + 8) != k:
+			draw_line(Vector2(x0, y1 - ins), Vector2(x0 + ins, y1 - ins), col, lw)
+			draw_line(Vector2(x0 + ins, y1 - ins), Vector2(x0 + ins, y1), col, lw)
+		if not R and not B and session.cage_index(i + 10) != k:
+			draw_line(Vector2(x1 - ins, y1 - ins), Vector2(x1, y1 - ins), col, lw)
+			draw_line(Vector2(x1 - ins, y1 - ins), Vector2(x1 - ins, y1), col, lw)
+	# Sums: in the first (top-left) cell of each cage, on a small plate that
+	# breaks the dashed line.
+	var font: Font = Th.font_bold
+	var fs := int(_cs * 0.22)
+	var asc := font.get_ascent(fs)
+	for k in session.cages.size():
+		var cage: Dictionary = session.cages[k]
+		var first: int = cage.cells[0]
+		for j in cage.cells:
+			first = mini(first, j)
+		var r := _cell_rect(first)
+		var txt := str(cage.sum)
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var plate := Rect2(r.position + Vector2(ins * 0.45, ins * 0.45), Vector2(tw + ins * 0.6, asc + ins * 0.2))
+		var bg: Color = C.get("board", C.bg)
+		if session.shows_error(first):
+			bg = C.error_bg
+		draw_rect(plate, bg)
+		var col: Color = C.accent if k == sel_cage else C.text
+		draw_string(font, (plate.position + Vector2(ins * 0.3, asc * 0.95)).round(), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

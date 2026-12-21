@@ -35,6 +35,13 @@ func _init() -> void:
 	_section("share codes", _test_share_codes)
 	_section("letter sudoku", _test_letters)
 	_section("kids levels", _test_kids)
+	_section("puzzle library", _test_library)
+	_section("killer engine", _test_killer)
+	_section("killer generator", _test_killer_generator)
+	_section("killer session", _test_killer_session)
+	_section("seasonal events", _test_events)
+	_section("medals", _test_medals)
+	_section("avatars", _test_avatars)
 	print("\n%d passed, %d failed  (%d ms)" % [passed, failed, Time.get_ticks_msec() - t0])
 	quit(1 if failed > 0 else 0)
 
@@ -332,3 +339,228 @@ func _test_letters() -> void:
 	Sudoku.letters = true
 	ok(Sudoku.sym(1) == "A" and Sudoku.sym(9) == "I", "letters A to I")
 	Sudoku.letters = false
+
+
+
+# ---------------------------------------------------------------- library
+
+func _test_library() -> void:
+	var lib := PuzzleLibrary.load_library()
+	ok(not lib.is_empty(), "library file loads")
+	ok(PuzzleLibrary.total() >= 10000, "library has 10,000+ puzzles (%d)" % PuzzleLibrary.total())
+	var all := {}
+	var every_level := true
+	for d in Stats_DIFFS:
+		if PuzzleLibrary.count(d) < 1000:
+			every_level = false
+		for s in lib.get(d, []):
+			all[s] = true
+	ok(every_level, "every difficulty has 1,000+ puzzles")
+	ok(all.size() == PuzzleLibrary.total(), "all library puzzles are distinct")
+	# Sample across each list: unique solution + graded into its difficulty.
+	var solver := SudokuSolver.new()
+	var logic := LogicSolver.new()
+	var bad := 0
+	var checked := 0
+	for d in Stats_DIFFS:
+		var n := PuzzleLibrary.count(d)
+		for k in 12:
+			var num := 1 + int(k * (n - 1) / 11.0)
+			var p := Sudoku.from_string(PuzzleLibrary.clues(d, num))
+			checked += 1
+			if solver.count_solutions(p, 2) != 1 or SudokuGenerator.classify(logic.rate(p)) != d:
+				bad += 1
+				print("    library %s #%d bad" % [d, num])
+	ok(bad == 0, "%d sampled library puzzles: unique solution + right difficulty" % checked)
+	var a := PuzzleLibrary.get_puzzle("hard", 1234)
+	var b := PuzzleLibrary.get_puzzle("hard", 1234)
+	ok(not a.is_empty() and a.puzzle == b.puzzle and a.number == 1234, "puzzle #n is deterministic")
+	ok(SudokuGenerator.validate(a.puzzle, a.solution), "library puzzle solution is rebuilt correctly")
+	ok(PuzzleLibrary.get_puzzle("hard", 0).is_empty() and PuzzleLibrary.get_puzzle("hard", 999999).is_empty(), "out-of-range numbers rejected")
+	ok(PuzzleLibrary.next_unsolved("easy", [1, 2, 4]) == 3, "next unsolved number")
+	var solved: Array = range(1, PuzzleLibrary.count("easy"))
+	ok(PuzzleLibrary.random_number("easy", rng, solved) == PuzzleLibrary.count("easy"), "random pick prefers unsolved")
+
+
+const Stats_DIFFS := ["beginner", "easy", "medium", "hard", "expert", "master"]
+
+
+# ---------------------------------------------------------------- killer
+
+func _test_killer() -> void:
+	ok(Array(Killer.combos(3, 2)) == [(1 << 1) | (1 << 2)], "combos: 3 in two cells = {1,2}")
+	ok(Array(Killer.combos(17, 2)) == [(1 << 8) | (1 << 9)], "combos: 17 in two cells = {8,9}")
+	ok(Killer.combos(45, 9).size() == 1 and Killer.combos(46, 9).is_empty(), "combos: 45 in nine cells")
+	ok(Killer.union_of(10, 2, 1 << 1) == ((1 << 2) | (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8)), "union without a used digit")
+	ok(Killer.inter_of(24, 3, 0) == ((1 << 7) | (1 << 8) | (1 << 9)), "24 in three cells needs 7, 8, 9")
+	var vals := Sudoku.empty()
+	var cage := {"sum": 15, "cells": PackedInt32Array([0, 1])}
+	ok(Killer.cage_options(vals, cage) == [[6, 9], [7, 8]], "cage helper lists digit sets")
+	vals[0] = 7
+	ok(Killer.cage_options(vals, cage) == [[7, 8]], "cage helper keeps sets with placed digits")
+	# Solver: rows as cages, no givens -> many solutions; a bad sum -> none.
+	var rows: Array = []
+	for r in 9:
+		var cells := PackedInt32Array()
+		for c in 9:
+			cells.append(r * 9 + c)
+		rows.append({"sum": 45, "cells": cells})
+	var ks := KillerSolver.new()
+	ok(ks.count_solutions(Sudoku.empty(), rows, 2) == 2, "killer solver: loose cages have many solutions")
+	rows[0] = {"sum": 44, "cells": rows[0].cells}
+	ok(ks.count_solutions(Sudoku.empty(), rows, 2) == 0, "killer solver: impossible cage sum has none")
+	# Bank.
+	var counts_ok := true
+	var bad := 0
+	for d in Killer.DIFFICULTIES:
+		if Killer.bank_count(d) < 100:
+			counts_ok = false
+		for num in [1, Killer.bank_count(d) / 2, Killer.bank_count(d)]:
+			var p := Killer.from_bank(d, num)
+			if p.is_empty() or not Killer.validate(p.puzzle, p.solution, p.cages) or not _killer_level_ok(p, d):
+				bad += 1
+				print("    killer bank %s #%d bad" % [d, num])
+	ok(counts_ok, "killer bank has 100+ puzzles per difficulty")
+	ok(bad == 0, "sampled killer bank puzzles: one solution, valid cages, right level")
+	var e := Killer.from_bank("medium", 5)
+	var back := Killer.decode_entry(Killer.encode_entry(e), "medium")
+	ok(back.puzzle == e.puzzle and back.solution == e.solution and Killer.encode_cages(back.cages) == Killer.encode_cages(e.cages), "killer entry round-trip")
+
+
+func _killer_level_ok(p: Dictionary, d: String) -> bool:
+	var cfg: Dictionary = Killer.LEVELS[d]
+	var g := Sudoku.clue_count(p.puzzle)
+	return Killer.largest_cage(p.cages) <= int(cfg.max_cage) and g >= int(cfg.min_givens) \
+		and g <= int(cfg.max_givens) and Killer.single_count(p.cages) <= int(cfg.max_single)
+
+
+func _test_killer_generator() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	for d in Killer.DIFFICULTIES:
+		var good := true
+		for k in (2 if d != "hard" else 1):
+			var p := Killer.generate(d, r)
+			if p.is_empty():
+				good = false
+				print("    killer generator gave up on ", d)
+				break
+			if not Killer.validate(p.puzzle, p.solution, p.cages) or not _killer_level_ok(p, d):
+				good = false
+				print("    killer %s invalid or wrong level" % d)
+		ok(good, "killer generator: %s is unique and fits its level" % d)
+	ok(Killer.LEVELS.hard.max_givens == 0 and Killer.LEVELS.easy.min_givens > 0, "levels: hard has no givens, easy has some")
+
+
+func _test_killer_session() -> void:
+	var p := Killer.from_bank("easy", 3)
+	var g := GameSession.create(p.puzzle, p.solution, "easy", "killer")
+	g.set_cages(p.cages)
+	ok(g.is_killer() and g.cage_index(0) >= 0, "session knows its cages")
+	# Put a wrong digit that repeats another digit of the same cage.
+	var cage: Dictionary = {}
+	for c in p.cages:
+		var empty := 0
+		for i in c.cells:
+			if p.puzzle[i] == 0:
+				empty += 1
+		if c.cells.size() >= 2 and empty == c.cells.size():
+			cage = c
+			break
+	var a: int = cage.cells[0]
+	var b: int = cage.cells[1]
+	g.auto_check = false
+	g.input(a, p.solution[a], false)
+	g.input(b, p.solution[a], false)
+	ok(g.cage_conflict(b) and g.shows_error(b), "repeat inside a cage is flagged")
+	g.erase(b)
+	ok(g.cage_notes(b), "cage notes fill the cage")
+	var sets := Killer.cage_options(g.values, cage)
+	var allowed := 0
+	for s in sets:
+		for d in s:
+			allowed |= 1 << d
+	ok(g.notes[b] != 0 and g.notes[b] & ~allowed == 0 and g.notes[b] & (1 << p.solution[b]), "cage notes keep only digits the sum allows")
+	var back := GameSession.from_dict(JSON.parse_string(JSON.stringify(g.to_dict())))
+	ok(back != null and back.is_killer() and back.cages.size() == p.cages.size(), "killer game saves and resumes with cages")
+	var h := GameSession.create(p.puzzle, p.solution, "easy", "killer")
+	h.set_cages(p.cages)
+	var guard := 0
+	while not h.finished_flag and guard < 90:
+		h.hint()
+		guard += 1
+	ok(h.won, "hints solve a killer puzzle")
+
+
+# ---------------------------------------------------------------- events
+
+func _test_events() -> void:
+	ok(Seasons.active("2026-12-21").get("key", "") == "winter-2026", "Dec 21: Christmas & New Year event")
+	ok(Seasons.active("2027-01-03").get("key", "") == "winter-2026", "event window crosses New Year")
+	ok(Seasons.active("2027-01-15").get("id", "") == "pongal", "Jan 15: Pongal")
+	ok(Seasons.active("2026-05-10").get("id", "") == "summer", "May 10: Summer")
+	ok(Seasons.active("2026-11-08").get("id", "") == "deepavali" and Seasons.active("2026-11-20").is_empty(), "Deepavali window follows the festival date")
+	ok(Seasons.active("2026-03-01").is_empty(), "no event in early March")
+	ok(Seasons.upcoming("2026-03-01").get("id", "") == "summer", "next event after March is Summer")
+	ok(Seasons.days_between("2026-12-21", "2027-01-06") == 16, "days left")
+	var specs := Seasons.puzzle_specs("winter-2026")
+	ok(specs.size() == Seasons.PUZZLES_PER_EVENT, "12 puzzles per event")
+	ok(specs == Seasons.puzzle_specs("winter-2026") and specs != Seasons.puzzle_specs("winter-2027"), "event puzzles fixed per event key")
+	var kinds := {}
+	var good := true
+	for sp in specs:
+		kinds[sp.kind] = true
+		var pz := Seasons.make_puzzle(sp)
+		if pz.is_empty():
+			good = false
+		elif sp.kind == "killer":
+			good = good and Sudoku.matches_solution(pz.puzzle, pz.solution) and Killer.cage_map(pz.cages).find(-1) == -1
+		else:
+			good = good and SudokuGenerator.validate(pz.puzzle, pz.solution)
+	ok(good, "every event puzzle builds and is valid")
+	ok(kinds.has("killer") and kinds.has("classic"), "events mix classic and killer puzzles")
+
+
+func _test_medals() -> void:
+	var T := Seasons.EVENT_THRESHOLDS
+	ok(Seasons.medal_for(3, T) == "" and Seasons.medal_for(4, T) == "bronze" and Seasons.medal_for(8, T) == "silver" and Seasons.medal_for(12, T) == "gold", "event medal thresholds 4/8/12")
+	var medals := {}
+	ok(Seasons.award(medals, "event:x", "silver") and not Seasons.award(medals, "event:x", "bronze") and medals["event:x"] == "silver", "medals only upgrade")
+	var events := {"winter-2026": {}}
+	for k in 8:
+		events["winter-2026"][str(k)] = {"time": 100}
+	var daily := {}
+	for d in range(3, 12):     # Dec 3..11: nine days in a row, solved on the day
+		var date := "2026-12-%02d" % d
+		daily[date] = {"stars": 3, "solved_on": date}
+	daily["2026-12-20"] = {"stars": 3, "solved_on": "2026-12-21"}   # catch-up: doesn't count
+	daily["2026-11-01"] = {"stars": 2}                               # old save, no solved_on
+	var m := {}
+	var won := Seasons.refresh_medals(m, events, daily)
+	ok(m.get("event:winter-2026", "") == "silver", "8 event puzzles = silver")
+	ok(m.get("month:2026-12", "") == "bronze", "9-day daily run in a month = bronze")
+	ok(not m.has("month:2026-11"), "a single day earns no monthly medal")
+	ok(won.size() == 2 and Seasons.refresh_medals(m, events, daily).is_empty(), "medals are reported once")
+	ok(Seasons.month_streak(daily, 2026, 12) == 9, "catch-up solves don't extend a run")
+	ok(Seasons.medal_title("event:winter-2026") == "Christmas & New Year 2026" and Seasons.medal_title("month:2026-12") == "December 2026", "medal titles")
+
+
+func _test_avatars() -> void:
+	var ids := Profile.ids()
+	var uniq := {}
+	for id in ids:
+		uniq[id] = true
+	ok(ids.size() >= 10 and uniq.size() == ids.size(), "10+ distinct avatars (%d)" % ids.size())
+	var src := FileAccess.get_file_as_string("res://ui/avatar.gd")
+	var drawn := true
+	for id in ids:
+		if not src.contains("func _%s(" % id) or not src.contains("\"%s\": _%s(c, s)" % [id, id]):
+			drawn = false
+	ok(drawn, "every avatar has its own drawing code")
+	ok(Profile.is_valid("owl") and not Profile.is_valid("dragon"), "avatar ids validated")
+	var m := Profile.merge("fox", 100, "owl", 200)
+	ok(m.id == "owl" and m.changed, "newer cloud avatar wins")
+	m = Profile.merge("cat", 300, "owl", 200)
+	ok(m.id == "cat" and not m.changed, "newer local avatar is kept")
+	m = Profile.merge("cat", 0, "dragon", 999)
+	ok(m.id == "cat" and not m.changed, "unknown cloud avatar ignored")

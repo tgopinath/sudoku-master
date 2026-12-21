@@ -13,6 +13,9 @@ var solution := PackedInt32Array()
 var values := PackedInt32Array()     # givens + player digits
 var notes := PackedInt32Array()      # candidate bitmasks
 var hinted := {}                     # index -> true, cells filled by hints
+var cages: Array = []                # Killer Sudoku: [{sum, cells}] (empty = classic)
+var label := ""                      # e.g. "Hard #1234" or an event puzzle's title
+var _cmap := PackedInt32Array()      # cell -> cage index (Killer)
 
 var difficulty := "easy"
 var mode := "classic"
@@ -52,7 +55,50 @@ static func create(p: PackedInt32Array, s: PackedInt32Array, diff: String, game_
 	return g
 
 
+func set_cages(c: Array) -> void:
+	cages = c
+	_cmap = Killer.cage_map(c) if not c.is_empty() else PackedInt32Array()
+
+
 # ---------------- queries ----------------
+
+func is_killer() -> bool:
+	return not cages.is_empty()
+
+
+func cage_index(i: int) -> int:
+	return _cmap[i] if is_killer() and i >= 0 and i < 81 else -1
+
+
+func cage_at(i: int) -> Dictionary:
+	var k := cage_index(i)
+	return cages[k] if k >= 0 else {}
+
+
+func cage_conflict(i: int) -> bool:
+	## Killer: the digit repeats inside its cage, or the cage is full and its
+	## digits don't add up to the cage sum (or already go over it).
+	var k := cage_index(i)
+	if k < 0 or values[i] == 0:
+		return false
+	var total := 0
+	var full := true
+	for j in cages[k].cells:
+		if values[j] == 0:
+			full = false
+		else:
+			total += values[j]
+			if j != i and values[j] == values[i]:
+				return true
+	return total > int(cages[k].sum) or (full and total != int(cages[k].sum))
+
+
+func candidates_at(i: int) -> int:
+	## Legal digits for an empty cell (Killer: narrowed by the cage sum).
+	if is_killer():
+		return Killer.cell_candidates(values, cages, _cmap, i)
+	return Sudoku.candidates(values, i)
+
 
 func is_given(i: int) -> bool:
 	return puzzle[i] != 0
@@ -68,7 +114,7 @@ func shows_error(i: int) -> bool:
 		return false
 	if auto_check and is_wrong(i):
 		return true
-	return Sudoku.conflicts_at(values, i)
+	return Sudoku.conflicts_at(values, i) or cage_conflict(i)
 
 
 func digit_count(d: int) -> int:
@@ -217,14 +263,21 @@ func hint(selected := -1) -> Dictionary:
 		var best_n := 10
 		for i in 81:
 			if values[i] == 0:
-				var n := Sudoku.BITS[Sudoku.candidates(values, i)]
-				if n < best_n:
+				var n := Sudoku.BITS[candidates_at(i)]
+				if n < best_n or (n == best_n and i == selected):
 					best_n = n
 					best = i
 		if best < 0:
 			return {}
 		info = {"index": best, "digit": solution[best], "technique": "Reveal",
-			"text": "This cell is the most constrained one — it is %d." % solution[best]}
+			"text": "This cell is the most constrained one — it is %s." % Sudoku.sym(solution[best])}
+		if is_killer():
+			var cage := cage_at(best)
+			if best_n == 1:
+				info.technique = "Cage sum"
+				info.text = "Only %s fits here: the row, column, box and the %d-cage leave nothing else." % [Sudoku.sym(solution[best]), cage.sum]
+			else:
+				info.text = "In the %d-cage of %d cells this cell has the fewest options — it is %s." % [cage.sum, cage.cells.size(), Sudoku.sym(solution[best])]
 	var i: int = info.index
 	var d: int = info.digit
 	var changes: Array = [[i, values[i], notes[i], d, 0]]
@@ -252,12 +305,31 @@ func fill_notes() -> void:
 	var changes: Array = []
 	for i in 81:
 		if values[i] == 0:
-			var m := Sudoku.candidates(values, i)
+			var m := candidates_at(i)
 			if m != notes[i]:
 				changes.append([i, 0, notes[i], 0, m])
 	if not changes.is_empty():
 		used_notes = true
 		_commit(changes)
+
+
+func cage_notes(i: int) -> bool:
+	## Killer cage helper: fill the notes of every empty cell in the cage of
+	## cell i with the digits its cage sum still allows (undoable).
+	var k := cage_index(i)
+	if k < 0 or finished_flag:
+		return false
+	var changes: Array = []
+	for j in cages[k].cells:
+		if values[j] == 0:
+			var m := candidates_at(j)
+			if m != notes[j]:
+				changes.append([j, 0, notes[j], 0, m])
+	if changes.is_empty():
+		return false
+	used_notes = true
+	_commit(changes)
+	return true
 
 
 func restart() -> void:
@@ -331,6 +403,7 @@ func to_dict() -> Dictionary:
 		"elapsed": elapsed, "time_limit": time_limit, "time_bonus": time_bonus,
 		"mistakes": mistakes, "max_mistakes": max_mistakes, "hints_used": hints_used,
 		"used_notes": used_notes, "started": started,
+		"cages": Killer.encode_cages(cages), "label": label,
 	}
 
 
@@ -358,6 +431,15 @@ static func from_dict(d: Dictionary) -> GameSession:
 	g.hints_used = int(d.get("hints_used", 0))
 	g.used_notes = bool(d.get("used_notes", false))
 	g.started = bool(d.get("started", false))
+	g.label = String(d.get("label", ""))
 	if not Sudoku.is_complete_solution(g.solution) or not Sudoku.matches_solution(g.puzzle, g.solution):
 		return null
+	var cg := Killer.decode_cages(d.get("cages", []))
+	if not cg.is_empty():
+		var covered := 0
+		for c in cg:
+			covered += c.cells.size()
+		if covered != 81:
+			return null
+		g.set_cages(cg)
 	return g

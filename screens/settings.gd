@@ -5,6 +5,9 @@ extends Control
 func _ready() -> void:
 	var content := UI.tab_screen(self, "settings", "Settings")
 
+	content.add_child(UI.section_title("Profile"))
+	content.add_child(UI.card(_profile_row(), 24, 20))
+
 	content.add_child(UI.section_title("Appearance"))
 	var ap := UI.vbox(18)
 	ap.add_child(UI.segmented(["light", "dark", "system"], ["Light", "Dark", "Auto"],
@@ -58,6 +61,29 @@ func _ready() -> void:
 
 	var ver := UI.label("Sudoku Master %s · Made with Godot Engine" % ProjectSettings.get_setting("application/config/version"), 21, "faint", false, HORIZONTAL_ALIGNMENT_CENTER)
 	content.add_child(ver)
+
+
+func open_avatar_picker() -> void:
+	preload("res://ui/avatar_picker.gd").open(Router.rebuild_current)
+
+
+func _profile_row() -> Control:
+	var picker := preload("res://ui/avatar_picker.gd")
+	var id: String = picker.current()
+	var row := UI.hbox(22)
+	row.add_child(picker.make(id, 112, true))
+	var t := UI.vbox(2)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.add_child(UI.fit(UI.label("Avatar · " + Profile.name_of(id), 29, "text", true)))
+	t.add_child(UI.wrap_label("Shown on Home. %d to choose from." % Profile.AVATARS.size(), 22, "muted"))
+	row.add_child(t)
+	var change := UI.button("Change", "secondary", 24)
+	change.custom_minimum_size = Vector2(150, 72)
+	change.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	change.pressed.connect(open_avatar_picker)
+	row.add_child(change)
+	return row
 
 
 func _toggle(title: String, sub: String, key: String) -> Control:

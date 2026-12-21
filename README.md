@@ -9,16 +9,46 @@ Portrait, 2D, clean minimal UI with light/dark themes. No internet needed to pla
   with a uniqueness check, and a human-style logic grader for difficulty classification.
 - **Six difficulties:** Beginner, Easy, Medium, Hard, Expert, Master. Every puzzle has
   exactly one solution.
-- **600 pre-validated puzzles** in `data/puzzles.json`, 100 per difficulty. Each pick is
-  randomly transformed (digits relabelled, rows/bands swapped, transposed), so puzzles
-  don't repeat. If a difficulty is ever missing from the bank, puzzles are generated live.
+- **Puzzle library: 10,000 numbered puzzles** in `data/library.json` (Beginner 1,500, Easy
+  1,800, Medium 1,800, Hard 1,600, Expert 1,600, Master 1,700). Each is a distinct puzzle
+  with exactly one solution, graded by the logic grader, and "Hard #1234" is the same
+  puzzle on every device. New Game picks a random number you haven't solved; Home →
+  Puzzle library lets you type a number or play the next unsolved one. Built by
+  `tools/build_library.sh` (10 parallel workers, about 3 minutes).
+- **600-puzzle bank** in `data/puzzles.json` still drives Daily, Weekly and Quick (each pick
+  randomly transformed). If a difficulty is ever missing, puzzles are generated live.
 - **Gameplay:** cell selection; row/column/box and matching-number highlighting;
   error detection; 5 lives per puzzle (each wrong digit costs one); undo/redo; erase; pencil notes (auto-removed when a
   digit is placed); logical hints that explain the technique; auto-check toggle; timer;
   pause and resume; hardware keyboard support.
 - **Modes:** Classic, Daily Sudoku (calendar, stars, streak), Quick Challenge (about 20
-  empty cells), Time Attack (countdown, +5 s per correct digit), Mistake-free (one life)
-  and Weekly Challenge (one Expert puzzle per ISO week).
+  empty cells), Time Attack (countdown, +5 s per correct digit), Mistake-free (one life),
+  Weekly Challenge (one Expert puzzle per ISO week), Killer Sudoku and seasonal events.
+- **Killer Sudoku:** Home → Killer Sudoku, three levels. Dashed cages with their sum in
+  the top-left corner; digits in a cage add up to the sum and never repeat. Easy: cages of
+  2–3 cells and 8+ given digits. Medium: cages up to 4 cells, at most 6 givens. Hard: cages
+  up to 5 cells and no givens. Cage-sum helper under the board lists the digit sets the
+  selected cage can still use, and **Cage notes** writes them into the cage's notes
+  (undoable). Repeats or wrong totals in a cage turn red; hints understand cages.
+  `data/killer.json` holds 600 numbered Killer puzzles (200 per level, built by
+  `tools/build_killer.sh`); the generator (`engine/killer.gd`) can also make them live.
+  Every one is checked by `engine/killer_solver.gd`, a solver that knows cage sums (cage
+  combinations, the 45 rule for rows/columns/boxes, naked and hidden singles), to have
+  exactly one solution.
+- **Seasonal events (offline, by the device date):** Pongal Harvest (Jan 10–20), Summer
+  Sprint (Apr 15–May 31), Deepavali Lights (a week either side of Deepavali, dates for
+  2025–2032 built in) and Christmas & New Year (Dec 18–Jan 6). Each event has 12 themed
+  puzzles (classic and Killer, Easy to Expert, the same for everyone), its own drawn art
+  and colours, a progress track, and a medal: 4 solved = bronze, 8 = silver, 12 = gold.
+  Home shows the running event (or when the next one starts).
+- **Medals and trophy case:** Achievements → Medals shows event medals and **monthly
+  medals** for Daily Sudoku runs inside a month: 7 days in a row = bronze, 14 = silver,
+  21 = gold (only dailies solved on their own day count). The Daily calendar shows the
+  month's run.
+- **Avatars:** 12 avatars drawn in code (fox, cat, owl, panda, bear, penguin, frog,
+  bunny, tiger, elephant, robot, koala). Choose one from the Home top bar or Settings →
+  Profile; it shows on Home. On the web build it is saved in the Baniantree account cloud
+  save (with medals); the newer choice wins when devices disagree.
 - **Letter Sudoku:** Settings → Letter Sudoku shows A–I instead of 1–9 on the board, keypad,
   notes and hints (same puzzles; A–I keys on a hardware keyboard).
 - **Share puzzles:** pause → Share this puzzle copies a code (`SM-<level>-<81 digits>`);
@@ -65,8 +95,11 @@ Portrait, 2D, clean minimal UI with light/dark themes. No internet needed to pla
 ~/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script tests/run_tests.gd
 ```
 
-The suite has 74 checks covering the solver, generator, grader soundness, transforms,
-the puzzle bank, the game model, saves, dates, share codes and Letter Sudoku. See [docs/TESTING.md](docs/TESTING.md).
+The suite has 134 checks covering the solver, generator, grader soundness, transforms,
+the puzzle bank, the game model, saves, dates, share codes, Letter Sudoku, Kids levels,
+the 10,000-puzzle library, Killer Sudoku (solver, generator, bank, game model),
+seasonal events, medals and avatars. See [docs/TESTING.md](docs/TESTING.md).
+`tests/killer_bench.gd` times the Killer generator.
 
 ## Build for Android
 
@@ -87,13 +120,19 @@ Install on a device: `adb install -r build/SudokuMaster.apk`
 autoload/   Store (save file), Settings, Th (theme), Sfx, Stats, Achievements,
             Monetization, Router (navigation, overlays, back button)
 engine/     sudoku.gd (tables, transforms), solver.gd, logic_solver.gd (grader + hints),
-            generator.gd, puzzle_bank.gd, game_session.gd (game model), date_util.gd
-ui/         ui_kit.gd (widget factory), board.gd (custom-drawn board), dialog, sheet,
-            toast, switch, onboarding, warmup, demo_ad
-screens/    main (app shell), splash, home, game, daily, stats, achievements, settings, store
+            generator.gd, puzzle_bank.gd, puzzle_library.gd (10,000 numbered puzzles),
+            killer.gd + killer_solver.gd (Killer Sudoku), seasons.gd (events + medals),
+            profile.gd (avatars), game_session.gd (game model), date_util.gd
+ui/         ui_kit.gd (widget factory), board.gd (custom-drawn board + Killer cages),
+            dialog, sheet, toast, switch, onboarding, warmup, demo_ad, avatar.gd +
+            avatar_picker.gd, medal.gd, event_art.gd (all drawn in code)
+screens/    main (app shell), splash, home, game, daily, stats, achievements (+ medals),
+            settings, store, event (seasonal event)
 assets/     icon.svg, adaptive icon layers, 33 original SVG line icons, Android PNGs
-data/       puzzles.json (generated by tools/generate_bank.gd)
-tools/      generate_bank.gd, make_icons.gd, export_android.sh, check.sh, shot.sh
+data/       puzzles.json (tools/generate_bank.gd), library.json (tools/build_library.sh),
+            killer.json (tools/build_killer.sh)
+tools/      generate_bank.gd, generate_library.gd + build_library.sh, generate_killer.gd +
+            build_killer.sh, make_icons.gd, export_android.sh, check.sh, shot.sh
 tests/      run_tests.gd, bench.gd
 docs/       TESTING.md, MONETIZATION.md, ASSETS_AND_LICENSES.md
 ```
@@ -112,4 +151,7 @@ hardest technique it needs:
 | 9 | None of the above suffices (needs chains or trial) | Master |
 
 Regenerate the bank with
-`godot --headless --path . --script tools/generate_bank.gd` (about 90 s).
+`godot --headless --path . --script tools/generate_bank.gd` (about 90 s), the library
+with `tools/build_library.sh` (about 3 min) and the Killer bank with
+`tools/build_killer.sh` (about 4 min). Both build scripts validate every puzzle again
+before writing.

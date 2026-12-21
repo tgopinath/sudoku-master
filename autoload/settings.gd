@@ -17,7 +17,9 @@ const DEFAULTS := {
 	"keypad": "row",            # row | grid
 	"font_scale": 1.0,          # 0.9 | 1.0 | 1.15 | 1.3
 	"letters": false,
-	"warmup": true,             # quick warm-up task before each new puzzle           # Letter Sudoku: show A–I instead of 1–9 (same puzzles)
+	"warmup": true,             # quick warm-up task before each new puzzle
+	"avatar": "fox",            # see engine/profile.gd
+	"avatar_at": 0,             # unix time the avatar was chosen (cloud-save merge)
 }
 
 const FONT_SCALES := [0.9, 1.0, 1.15, 1.3]

@@ -9,6 +9,12 @@ const DIFF_DESC := {
 	"expert": "Needs X-Wings and XY-Wings.",
 	"master": "Advanced chains. For the brave.",
 }
+const KILLER_DESC := {
+	"easy": "Small cages and some digits to start.",
+	"medium": "Cages up to 4 cells, a few digits.",
+	"hard": "Cages up to 5 cells, no digits given.",
+}
+const AvatarPicker := preload("res://ui/avatar_picker.gd")
 
 
 func _ready() -> void:
@@ -16,9 +22,10 @@ func _ready() -> void:
 	trophy.pressed.connect(func(): Sfx.play("tap"); Router.go("achievements"))
 	var store := UI.icon_button("bag", "text")
 	store.pressed.connect(func(): Sfx.play("tap"); Router.go("store"))
-	var content := UI.tab_screen(self, "home", "Sudoku Master", [trophy, store])
+	var content := UI.tab_screen(self, "home", "Sudoku Master", [trophy, store, _avatar_button()])
 
 	content.add_child(_daily_card())
+	content.add_child(_event_card())
 	content.add_child(_kids_card())
 	var saved := Store.section("current_game")
 	if saved.has("puzzle"):
@@ -42,6 +49,8 @@ func _ready() -> void:
 	var wk_done := Store.section("weekly").has(wk)
 	grid.add_child(_mode_card("crown", "Weekly", "Completed ✓" if wk_done else "Expert puzzle",
 		func(): _start({"mode": "weekly", "key": wk})))
+	grid.add_child(_mode_card("cage", "Killer Sudoku", "Cages with sums", func(): pick_difficulty("killer")))
+	grid.add_child(_mode_card("grid", "Puzzle library", "%s puzzles" % _thousands(PuzzleLibrary.total()), _library_sheet))
 	content.add_child(grid)
 	content.add_child(UI.nav_row("gift", "Friend's puzzle", _friend_puzzle, "Paste a code"))
 	if not Monetization.ads_removed():
@@ -49,6 +58,141 @@ func _ready() -> void:
 
 	if not Store.section("meta").get("onboarded", false):
 		_show_onboarding.call_deferred()
+
+
+func _avatar_button() -> Button:
+	## The player's avatar in the top bar; tap to choose another.
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	b.custom_minimum_size = Vector2(88, 88)
+	b.tooltip_text = "Avatar"
+	for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var av := AvatarPicker.make(AvatarPicker.current(), 72, true)
+	av.position = Vector2(8, 8)
+	b.add_child(av)
+	UI.press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); AvatarPicker.open(Router.rebuild_current))
+	return b
+
+
+static func _thousands(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+
+func _event_card() -> Control:
+	## The running seasonal event (or when the next one starts).
+	var today := DateUtil.today()
+	var ev := Seasons.active(today)
+	if ev.is_empty():
+		var nx := Seasons.upcoming(today)
+		if nx.is_empty():
+			return Control.new()
+		var days := Seasons.days_between(today, nx.start)
+		return UI.nav_row("star", "Next event: " + String(nx.name), func():
+			Router.toast("%s starts in %s." % [nx.name, UI.plural(days, "day")]), "in " + UI.plural(days, "day"))
+	var solved := Seasons.event_progress(Store.section("events"), ev.key)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 200
+	UI._style_button(b, ev.color, Color.WHITE, 30)
+	var row := UI.hbox(20)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 26
+	row.offset_right = -26
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art := preload("res://ui/event_art.gd").new()
+	art.setup(ev, 140)
+	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(art)
+	var col := UI.vbox(6)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chip := UI.label("SEASONAL EVENT", 19, "text", true)
+	chip.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	col.add_child(chip)
+	var t := UI.fit(UI.label(ev.name, 32, "text", true))
+	t.add_theme_color_override("font_color", Color.WHITE)
+	col.add_child(t)
+	var left := Seasons.days_between(today, ev.end)
+	var medal := Seasons.medal_for(solved, Seasons.EVENT_THRESHOLDS)
+	var sub := "%d / %d solved · %s" % [solved, Seasons.PUZZLES_PER_EVENT, "last day" if left == 0 else UI.plural(left, "day") + " left"]
+	var sl := UI.fit(UI.label(sub, 22, "text"))
+	sl.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	col.add_child(sl)
+	var pb := UI.progress_bar(float(solved) / Seasons.PUZZLES_PER_EVENT, "accent", 10)
+	pb.add_theme_stylebox_override("background", Th.box(Color(1, 1, 1, 0.3), 5))
+	pb.add_theme_stylebox_override("fill", Th.box(Color.WHITE, 5))
+	col.add_child(pb)
+	row.add_child(col)
+	var md := preload("res://ui/medal.gd").new()
+	md.setup(medal, 56)
+	md.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(md)
+	b.add_child(row)
+	UI.press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); Router.go("event", {"key": ev.key}))
+	return b
+
+
+func _library_sheet() -> void:
+	## Pick a difficulty and a puzzle number (or the next one not solved yet).
+	var col := UI.vbox(16)
+	col.add_child(UI.wrap_label("Every number is a fixed puzzle with exactly one solution, the same on every device.", 23, "muted"))
+	var state := {"diff": "medium"}
+	var info := UI.label("", 23, "muted")
+	var field := LineEdit.new()
+	field.custom_minimum_size.y = 88
+	field.add_theme_font_size_override("font_size", 28)
+	field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	var refresh := func():
+		var d: String = state.diff
+		var done: Array = Store.section("library").get(d, [])
+		info.text = "%s: %s solved of %s" % [Stats.DIFF_NAMES[d], _thousands(done.size()), _thousands(PuzzleLibrary.count(d))]
+		field.placeholder_text = "Puzzle number (1–%d)" % PuzzleLibrary.count(d)
+	var seg_holder := UI.vbox(0)
+	var build_seg := func(self_ref: Callable):
+		for ch in seg_holder.get_children():
+			ch.queue_free()
+		seg_holder.add_child(UI.segmented(["beginner", "easy", "medium", "hard", "expert", "master"],
+			["Beg", "Easy", "Med", "Hard", "Exp", "Mas"], state.diff, func(v):
+				state.diff = v
+				refresh.call()
+				self_ref.call(self_ref)))
+	build_seg.call(build_seg)
+	col.add_child(seg_holder)
+	col.add_child(info)
+	col.add_child(field)
+	var row := UI.hbox(16)
+	var next := UI.button("Next unsolved", "secondary", 26)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(next)
+	var play := UI.button("Play", "primary", 28, "play")
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(play)
+	col.add_child(row)
+	refresh.call()
+	var sheet := Router.sheet("Puzzle library", col)
+	var launch := func(n: int):
+		if n < 1 or n > PuzzleLibrary.count(state.diff):
+			Router.toast("Pick a number from 1 to %d." % PuzzleLibrary.count(state.diff))
+			return
+		if sheet and sheet.has_method("close"):
+			sheet.close()
+		_start({"mode": "classic", "difficulty": state.diff, "number": n})
+	next.pressed.connect(func(): launch.call(PuzzleLibrary.next_unsolved(state.diff, Store.section("library").get(state.diff, []))))
+	play.pressed.connect(func():
+		if field.text.strip_edges().is_valid_int():
+			launch.call(int(field.text.strip_edges()))
+		else:
+			Router.toast("Type a puzzle number, or tap Next unsolved."))
 
 
 func _show_onboarding() -> void:
@@ -271,9 +415,11 @@ func pick_difficulty(mode: String) -> void:
 	var col := UI.vbox(10)
 	if mode != "classic":
 		col.add_child(UI.wrap_label({"time_attack": "Solve before the timer runs out. Each correct digit adds 5 seconds.",
-			"mistake_free": "A single mistake ends the game. Auto-check is always on."}.get(mode, ""), 24, "muted", HORIZONTAL_ALIGNMENT_CENTER))
+			"mistake_free": "A single mistake ends the game. Auto-check is always on.",
+			"killer": "The digits in each dashed cage add up to its small number, with no repeats in a cage. Normal Sudoku rules apply too."}.get(mode, ""), 24, "muted", HORIZONTAL_ALIGNMENT_CENTER))
 	var sheet_ref := [null]
-	for d in Stats.DIFFICULTIES:
+	var levels: Array = Killer.DIFFICULTIES if mode == "killer" else Stats.DIFFICULTIES
+	for d in levels:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size.y = 104
@@ -283,14 +429,14 @@ func pick_difficulty(mode: String) -> void:
 		row.offset_left = 26
 		row.offset_right = -22
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(_level_dots(Stats.DIFFICULTIES.find(d)))
+		row.add_child(_level_dots(Stats.DIFFICULTIES.find(d) if mode != "killer" else levels.find(d) * 2 + 1))
 		var t := UI.vbox(0)
 		t.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_child(UI.fit(UI.label(Stats.DIFF_NAMES[d], 29, "text", true)))
-		t.add_child(UI.fit(UI.label(DIFF_DESC[d], 21, "muted")))
+		t.add_child(UI.fit(UI.label(KILLER_DESC[d] if mode == "killer" else DIFF_DESC[d], 21, "muted")))
 		row.add_child(t)
-		var best: int = Stats.of(d).best_time
+		var best: int = Stats.of(d).best_time if mode != "killer" else 0
 		if best > 0:
 			var bv := UI.vbox(0)
 			bv.alignment = BoxContainer.ALIGNMENT_CENTER
