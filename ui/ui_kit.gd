@@ -384,3 +384,183 @@ static func fit(l: Label, wrap := false) -> Label:
 	else:
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return l
+
+
+# ---------- Artwork ----------
+
+const LEVEL_COLORS := {"beginner": Color("2fc77f"), "easy": Color("19b8b0"), "medium": Color("2f7bff"),
+	"hard": Color("ff9d1c"), "expert": Color("f4505e"), "master": Color("8457f5")}
+
+
+static func art(name: String, px := 120) -> TextureRect:
+	## A 3D illustration from assets/art (see tools/render_art.gd).
+	var t := TextureRect.new()
+	t.texture = load("res://assets/art/%s.webp" % name)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.custom_minimum_size = Vector2(px, px)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+static func level_art(diff: String) -> String:
+	return "level%d" % (maxi(0, Stats.DIFFICULTIES.find(diff)) + 1)
+
+
+static func tint(color: Color, k := 0.15) -> Color:
+	## A soft card colour that works in light and dark mode.
+	return (Th.c.bg as Color).lerp(color, k + (0.07 if Th.dark else 0.0))
+
+
+static func bob(c: Control, by := 8.0) -> void:
+	## Slow floating motion for hero artwork (its parent must not be a container).
+	var y := c.position.y
+	var t := c.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_property(c, "position:y", y - by, 1.6)
+	t.tween_property(c, "position:y", y, 1.6)
+
+
+static func ring(frac: float, px: int, color: Color, width := 16.0, bg = null) -> Control:
+	return preload("res://ui/ring.gd").new().setup(frac, px, color, width, bg)
+
+
+static func white(text: String, size: int, bold := true, alpha := 1.0) -> Label:
+	var l := label(text, size, "accent_text", bold)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, alpha))
+	return l
+
+
+static func pill(text: String, bg: Color, fg: Color, size := 22, icon_name := "") -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Th.pad(Th.box(bg, 40), 18, 7))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := hbox(8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon_name != "":
+		var ic := tex(icon_name, int(size * 1.15))
+		ic.modulate = fg
+		row.add_child(ic)
+	var l := label(text, size, "text", true)
+	l.add_theme_color_override("font_color", fg)
+	row.add_child(l)
+	p.add_child(row)
+	return p
+
+
+static func grow(b: Control, content: Control, pad: float) -> void:
+	## Buttons ignore their children's size: keep one tall enough when text is large or wraps.
+	var base := b.custom_minimum_size.y
+	var fit_height := func(): b.custom_minimum_size.y = maxf(base, content.get_combined_minimum_size().y + pad)
+	content.minimum_size_changed.connect(fit_height)
+	content.ready.connect(fit_height)
+
+
+static func hero(c1: Color, c2: Color, height: int, cb: Callable, art_node: Control = null, art_px := 0) -> Array:
+	## Gradient card that is one big button, with artwork on the right.
+	## Returns [button, column] - fill the column with the few words it needs.
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = height
+	for st in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var bg := ColorRect.new()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://ui/grad.gdshader")
+	m.set_shader_parameter("a", c1)
+	m.set_shader_parameter("b", c2)
+	bg.material = m
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.resized.connect(func(): m.set_shader_parameter("size", bg.size))
+	b.add_child(bg)
+	if art_node:
+		var hold := Control.new()
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		hold.offset_left = -art_px - 16
+		hold.offset_right = -16
+		hold.offset_top = -art_px / 2.0
+		hold.offset_bottom = art_px / 2.0
+		art_node.size = Vector2(art_px, art_px)
+		hold.add_child(art_node)
+		b.add_child(hold)
+		art_node.ready.connect(func(): bob(art_node))
+	var col := vbox(8)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 32
+	col.offset_top = 22
+	col.offset_bottom = -22
+	col.offset_right = -(art_px + 20)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grow(b, col, 48)
+	b.add_child(col)
+	press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); cb.call())
+	return [b, col]
+
+
+static func art_card(art_name: String, title: String, color: Color, cb: Callable, badge_text := "", h := 226, art_px := 150) -> Button:
+	## Tinted tile: big artwork, a short name, and an optional badge.
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(10, h)
+	_style_button(b, tint(color), Th.c.text, 30)
+	var col := vbox(0)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 10
+	col.offset_right = -10
+	col.offset_top = 12
+	col.offset_bottom = -16
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var a := art(art_name, art_px)
+	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(a)
+	var l := fit(label(title, 26, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(l)
+	grow(b, col, 28)
+	b.add_child(col)
+	if badge_text != "":
+		var p := pill(badge_text, color.darkened(0.25), Color.WHITE, 19)
+		p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		p.offset_top = 12
+		p.offset_right = -12
+		b.add_child(p)
+	press_fx(b)
+	b.pressed.connect(func(): Sfx.play("tap"); cb.call())
+	return b
+
+
+static func grid(columns: int, sep := 18) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.add_theme_constant_override("h_separation", sep)
+	g.add_theme_constant_override("v_separation", sep)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return g
+
+
+static func icon_chip(icon_name: String, color: Color, px := 56) -> PanelContainer:
+	## White icon on a coloured rounded square, as in iOS Settings.
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Th.pad(Th.box(color, int(px * 0.28)), px * 0.2, px * 0.2))
+	p.custom_minimum_size = Vector2(px, px)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(tex(icon_name, int(px * 0.6), "accent_text"))
+	return p
+
+
+static func style_field(f: LineEdit) -> void:
+	f.add_theme_stylebox_override("normal", Th.pad(Th.box(Th.c.surface, 20), 24, 12))
+	f.add_theme_stylebox_override("focus", Th.pad(Th.box(Color(0, 0, 0, 0), 20, 3, Th.c.accent), 24, 12))
+	f.add_theme_color_override("font_color", Th.c.text)
+	f.add_theme_color_override("caret_color", Th.c.accent)
+	f.add_theme_color_override("font_placeholder_color", Th.c.muted)

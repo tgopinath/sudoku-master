@@ -233,6 +233,17 @@ func _build() -> void:
 	_refresh_all()
 
 
+func _art_cell(art_name: String, value: String, caption: String) -> VBoxContainer:
+	var v := UI.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var a := UI.art(art_name, 76)
+	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(a)
+	v.add_child(UI.label(value, 27, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UI.label(caption, 20, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
+	return v
+
+
 func _info_cell(caption: String, value: String, align: HorizontalAlignment) -> VBoxContainer:
 	var v := UI.vbox(0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -750,12 +761,15 @@ func _show_pause() -> void:
 	_pause_layer.add_child(center)
 	var col := UI.vbox(22)
 	col.custom_minimum_size.x = 520
-	col.add_child(UI.tex("pause", 72, "accent"))
+	var pc: Color = UI.LEVEL_COLORS.get(session.difficulty, Th.c.accent)
+	var pring: Control = UI.ring(session.progress(), 290, pc, 22).with(UI.art(UI.level_art(session.difficulty), 180))
+	pring.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(pring)
 	col.add_child(UI.label("Paused", 48, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
 	var stats := UI.hbox(0)
-	stats.add_child(_info_cell("Time", Stats.fmt_clock(int(session.elapsed)), HORIZONTAL_ALIGNMENT_CENTER))
-	stats.add_child(_info_cell("Mistakes", str(session.mistakes), HORIZONTAL_ALIGNMENT_CENTER))
-	stats.add_child(_info_cell("Progress", "%d%%" % int(session.progress() * 100), HORIZONTAL_ALIGNMENT_CENTER))
+	stats.add_child(_art_cell("stopwatch", Stats.fmt_clock(int(session.elapsed)), "Time"))
+	stats.add_child(_art_cell("heart", str(session.mistakes), "Mistakes"))
+	stats.add_child(_art_cell("target", "%d%%" % int(session.progress() * 100), "Done"))
 	col.add_child(UI.card(stats, 20, 22))
 	col.add_child(UI.spacer(6))
 	var resume := UI.button("Resume", "primary", 32, "play")
@@ -874,8 +888,12 @@ func _show_end(won: bool) -> void:
 	var res: Dictionary = get_meta("result", {})
 
 	if won:
-		var trophy := UI.tex("trophy", 120, "gold")
+		var trophy := UI.art("trophy", 250)
+		trophy.pivot_offset = Vector2(125, 125)
+		trophy.scale = Vector2(0.4, 0.4)
+		trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(trophy)
+		trophy.create_tween().tween_property(trophy, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		col.add_child(UI.label("Puzzle solved!", 46, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
 		var sub := "%s · %s" % [Stats.MODE_NAMES.get(session.mode, ""), Stats.DIFF_NAMES.get(session.difficulty, "")]
 		col.add_child(UI.label(sub, 26, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
@@ -884,14 +902,16 @@ func _show_end(won: bool) -> void:
 			stars.alignment = BoxContainer.ALIGNMENT_CENTER
 			var n: int = Store.section("daily").get(session.key, {}).get("stars", 1)
 			for k in 3:
-				stars.add_child(UI.tex("star" if k < n else "star_o", 54, "gold" if k < n else "faint"))
+				var st := UI.art("star", 86)
+				st.modulate.a = 1.0 if k < n else 0.22
+				stars.add_child(st)
 			col.add_child(stars)
 		var grid := UI.hbox(0)
-		grid.add_child(_info_cell("Time", Stats.fmt_time(maxi(1, int(session.elapsed))), HORIZONTAL_ALIGNMENT_CENTER))
-		grid.add_child(_info_cell("Mistakes", str(session.mistakes), HORIZONTAL_ALIGNMENT_CENTER))
-		grid.add_child(_info_cell("Hints", str(session.hints_used), HORIZONTAL_ALIGNMENT_CENTER))
+		grid.add_child(_art_cell("stopwatch", Stats.fmt_time(maxi(1, int(session.elapsed))), "Time"))
+		grid.add_child(_art_cell("heart", str(session.mistakes), "Mistakes"))
+		grid.add_child(_art_cell("bulb", str(session.hints_used), "Hints"))
 		var best_t: int = Stats.mode(session.mode).best_time if session.is_killer() else Stats.of(session.difficulty).best_time
-		grid.add_child(_info_cell("Best", Stats.fmt_time(best_t), HORIZONTAL_ALIGNMENT_CENTER))
+		grid.add_child(_art_cell("bolt", Stats.fmt_time(best_t), "Best"))
 		col.add_child(UI.card(grid, 16, 20))
 		if res.get("new_best", false):
 			col.add_child(UI.label("★ New best time!", 28, "gold", true, HORIZONTAL_ALIGNMENT_CENTER))
@@ -901,10 +921,10 @@ func _show_end(won: bool) -> void:
 		for id in ach.slice(0, 2):
 			var a := Achievements.def(id)
 			var row := UI.hbox(14)
-			row.add_child(UI.tex("trophy", 40, "gold"))
+			row.add_child(UI.art(preload("res://screens/achievements.gd").LOOK.get(id, ["star"])[0], 72))
 			var t := UI.vbox(0)
 			t.add_child(UI.label(a.title, 26, "text", true))
-			t.add_child(UI.label("Achievement unlocked · +" + UI.plural(a.reward, "hint"), 22, "muted"))
+			t.add_child(UI.label("+" + UI.plural(a.reward, "hint"), 22, "muted"))
 			row.add_child(t)
 			col.add_child(UI.card(row, 20, 14, "surface2", 18))
 		for m in res.get("medals", []):
@@ -939,13 +959,16 @@ func _show_end(won: bool) -> void:
 		again.pressed.connect(_play_again)
 		col.add_child(again)
 	else:
-		col.add_child(UI.tex("heart_o" if session.time_limit <= 0 else "timer", 110, "error"))
+		var pic := UI.art("heart" if session.time_limit <= 0 else "stopwatch", 210)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(pic)
 		var timeout := session.time_limit > 0 and session.time_left() <= 0
 		col.add_child(UI.label("Time's up" if timeout else "Game over", 46, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
 		var why := "You ran out of time." if timeout else ("One mistake ends a Mistake-free Challenge." if session.mode == "mistake_free" \
 			else "You've used all your lives.")
 		col.add_child(UI.wrap_label(why, 27, "muted", HORIZONTAL_ALIGNMENT_CENTER))
-		col.add_child(UI.label("Progress %d%%" % int(session.progress() * 100), 26, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
+		var pb := UI.progress_bar(session.progress(), "accent", 18)
+		col.add_child(pb)
 		if session.mode != "mistake_free" and (not timeout or not _second_chance_used):
 			var txt := ("+60 seconds" if timeout else "+%d lives" % Monetization.AD_REVIVE_LIVES) + (" · watch ad" if not Monetization.ads_removed() else "")
 			var cont := UI.button(txt, "primary", 30, "video" if not Monetization.ads_removed() else "heart")
@@ -967,6 +990,8 @@ func _show_end(won: bool) -> void:
 
 	var card := UI.card(col, 36, 36, "bg", 34)
 	center.add_child(card)
+	if won:
+		_end_layer.add_child(preload("res://ui/confetti.gd").new())
 	add_child(_end_layer)
 	_end_layer.modulate.a = 0
 	card.scale = Vector2(0.9, 0.9)

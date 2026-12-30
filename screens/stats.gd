@@ -22,14 +22,7 @@ func _rebuild() -> void:
 	_content.add_child(_chips())
 	var s: Dictionary = Stats.total() if _filter == "all" else Stats.of(_filter)
 
-	_content.add_child(UI.section_title("Games"))
-	_content.add_child(_tiles([
-		["grid", "Played", str(s.played)],
-		["check", "Won", str(s.won)],
-		["target", "Win rate", "%d%%" % int(round(Stats.win_rate(s) * 100))],
-		["shield", "Perfect wins", str(s.perfect)],
-	]))
-	_content.add_child(UI.section_title("Time"))
+	_content.add_child(_overview(s))
 	var best := 0
 	var avg := 0
 	if _filter == "all":
@@ -41,19 +34,68 @@ func _rebuild() -> void:
 	else:
 		best = s.best_time
 		avg = Stats.avg_time(_filter)
+	if _filter == "all":
+		_content.add_child(_wins_chart())
 	_content.add_child(_tiles([
-		["bolt", "Best time", Stats.fmt_time(best)],
-		["timer", "Average", Stats.fmt_time(avg)],
+		["bolt", "Best time", Stats.fmt_time(best), Color("ffc21a")],
+		["stopwatch", "Average", Stats.fmt_time(avg), Color("ff7a59")],
+		["flame", "Win streak", str(s.cur_streak), Color("ff9d1c")],
+		["trophy", "Best streak", str(s.best_streak), Color("ffb020")],
+		["calendar", "Daily streak", str(Stats.current_daily_streak()), Color("f4505e")],
+		["heart", "Mistakes", str(s.mistakes), Color("ff7fb2")],
 	]))
-	_content.add_child(UI.section_title("Streaks"))
-	_content.add_child(_tiles([
-		["flame", "Current win streak", str(s.cur_streak)],
-		["trophy", "Best win streak", str(s.best_streak)],
-		["calendar", "Daily streak", str(Stats.current_daily_streak())],
-		["heart_o", "Total mistakes", str(s.mistakes)],
-	]))
-	_content.add_child(UI.section_title("Advanced"))
 	_content.add_child(_advanced(s))
+
+
+func _overview(s: Dictionary) -> Control:
+	## Win rate as a big ring, with games played, won and perfect beside it.
+	var color: Color = UI.LEVEL_COLORS.get(_filter, Th.c.accent)
+	var row := UI.hbox(28)
+	var mid := UI.vbox(0)
+	mid.add_child(UI.label("%d%%" % int(round(Stats.win_rate(s) * 100)), 52, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
+	mid.add_child(UI.label("win rate", 23, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
+	row.add_child(UI.ring(Stats.win_rate(s), 250, color, 26, Color(Th.c.text, 0.09)).with(mid))
+	var col := UI.vbox(14)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for it in [["level3", s.played, "played"], ["trophy", s.won, "won"], ["shield", s.perfect, "perfect"]]:
+		var r := UI.hbox(14)
+		r.add_child(UI.art(it[0], 68))
+		r.add_child(UI.label(str(it[1]), 36, "text", true))
+		r.add_child(UI.fit(UI.label(it[2], 23, "muted")))
+		col.add_child(r)
+	row.add_child(col)
+	var card := UI.card(row, 26, 26, "surface", 30)
+	(card.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.tint(color, 0.1)
+	return card
+
+
+func _wins_chart() -> Control:
+	## Wins per difficulty: one bar each, labelled by its block tower.
+	var top := 1
+	for d in Stats.DIFFICULTIES:
+		top = maxi(top, int(Stats.of(d).won))
+	var row := UI.hbox(8)
+	for d in Stats.DIFFICULTIES:
+		var won := int(Stats.of(d).won)
+		var col := UI.vbox(6)
+		col.alignment = BoxContainer.ALIGNMENT_END
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UI.label(str(won), 24, "text" if won > 0 else "muted", true, HORIZONTAL_ALIGNMENT_CENTER))
+		var bar := Panel.new()
+		bar.custom_minimum_size = Vector2(52, maxf(10.0, 150.0 * won / top))
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		bar.add_theme_stylebox_override("panel", Th.box(UI.LEVEL_COLORS[d] if won > 0 else Color(Th.c.text, 0.1), 12 if won > 0 else 5))
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(bar)
+		var a := UI.art(UI.level_art(d), 78)
+		a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(a)
+		var l := UI.fit(UI.label(Stats.DIFF_NAMES[d], 18, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
+		l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		col.add_child(l)
+		row.add_child(col)
+	return UI.card(row, 16, 22, "surface", 30)
 
 
 func _chips() -> Control:
@@ -84,18 +126,18 @@ func _chips() -> Control:
 
 
 func _tiles(items: Array) -> Control:
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 18)
+	var g := UI.grid(2, 18)
 	for it in items:
-		var col := UI.vbox(6)
-		var ic := UI.tex(it[0], 36, "accent")
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		col.add_child(ic)
-		col.add_child(UI.fit(UI.label(it[2], 40, "text", true)))
-		col.add_child(UI.fit(UI.label(it[1], 22, "muted"), true))
-		var card := UI.card(col, 24, 22)
+		var row := UI.hbox(14)
+		row.add_child(UI.art(it[0], 96))
+		var col := UI.vbox(0)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UI.fit(UI.label(it[2], 36, "text", true)))
+		col.add_child(UI.fit(UI.label(it[1], 21, "muted")))
+		row.add_child(col)
+		var card := UI.card(row, 14, 16, "surface", 28)
+		(card.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.tint(it[3], 0.13)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g.add_child(card)
 	return g
@@ -144,24 +186,8 @@ func _advanced(s: Dictionary) -> Control:
 	var card := UI.card(col, 28, 26)
 	if Monetization.is_premium():
 		return card
-	# Locked preview for free users.
-	var wrap := Control.new()
-	wrap.custom_minimum_size.y = 300
-	wrap.clip_contents = true
-	card.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	card.modulate.a = 0.25
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrap.add_child(card)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var lock := UI.vbox(12)
-	lock.add_child(UI.tex("lock", 52, "accent"))
-	lock.add_child(UI.label("Advanced stats are Premium", 28, "text", true, HORIZONTAL_ALIGNMENT_CENTER))
-	var b := UI.button("Unlock Premium", "primary", 26, "crown")
-	b.custom_minimum_size = Vector2(340, 80)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.pressed.connect(func(): Sfx.play("tap"); Router.go("store"))
-	lock.add_child(b)
-	center.add_child(lock)
-	wrap.add_child(center)
-	return wrap
+	# Free users: one Premium card instead of a blurred table.
+	var h := UI.hero(Color("4a3192"), Color("2a1a5e"), 212, func(): Router.go("store"), UI.art("crown", 186), 186)
+	h[1].add_child(UI.white("More stats", 36))
+	h[1].add_child(UI.pill("Unlock Premium", Color.WHITE, Color("3a2478"), 25, "lock"))
+	return h[0]

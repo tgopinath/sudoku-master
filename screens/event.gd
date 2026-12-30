@@ -30,46 +30,23 @@ func _ready() -> void:
 	content.add_child(_hero(today, running))
 	content.add_child(_track(solved))
 
-	content.add_child(UI.section_title("Puzzles"))
-	var specs := Seasons.puzzle_specs(key)
-	for spec in specs:
-		content.add_child(_puzzle_row(spec, progress.get(str(spec.index)), running))
+	var grid := UI.grid(3, 16)
+	for spec in Seasons.puzzle_specs(key):
+		grid.add_child(_puzzle_tile(spec, progress.get(str(spec.index)), running))
+	content.add_child(grid)
 
 
 func _hero(today: String, running: bool) -> Control:
-	var box := UI.vbox(10)
-	var top := UI.hbox(20)
-	var art := preload("res://ui/event_art.gd").new()
-	art.setup(ev, 150)
-	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(art)
-	var t := UI.vbox(4)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	var ttl := UI.fit(UI.label(ev.name, 38, "text", true), true)
-	ttl.add_theme_color_override("font_color", Color.WHITE)
-	t.add_child(ttl)
 	var when := "%s – %s" % [_short(ev.start), _short(ev.end)]
 	if running:
 		var left := Seasons.days_between(today, ev.end)
-		when += " · " + ("last day!" if left == 0 else UI.plural(left, "day") + " left")
-	else:
-		when += " · ended"
-	var w := UI.fit(UI.label(when, 23, "text"), true)
-	w.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
-	t.add_child(w)
-	top.add_child(t)
-	box.add_child(top)
-	var blurb := UI.wrap_label(ev.blurb, 24, "text")
-	blurb.add_theme_color_override("font_color", Color.WHITE)
-	box.add_child(blurb)
-	var card := UI.card(box, 28, 26, "accent", 30)
-	var sb: StyleBoxFlat = card.get_theme_stylebox("panel")
-	sb.bg_color = ev.color
-	sb.shadow_color = Color(ev.color, 0.3)
-	sb.shadow_size = 14
-	sb.shadow_offset = Vector2(0, 6)
-	return card
+		when = "Last day" if left == 0 else UI.plural(left, "day") + " left"
+	var pic := preload("res://screens/home.gd").event_picture(ev, 250)
+	var h := UI.hero(ev.color.lightened(0.08), ev.color.darkened(0.25), 280, func(): pass, pic, 250)
+	h[0].mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h[1].add_child(UI.pill(when, Color(1, 1, 1, 0.22), Color.WHITE, 22, "timer"))
+	h[1].add_child(UI.fit(UI.white(ev.name, 42), true))
+	return h[0]
 
 
 static func _short(date: String) -> String:
@@ -80,12 +57,6 @@ static func _short(date: String) -> String:
 func _track(solved: int) -> Control:
 	## 12 stops on a line; medals sit at 4, 8 and 12.
 	var box := UI.vbox(14)
-	var head := UI.hbox(12)
-	var l := UI.label("Progress", 28, "text", true)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(l)
-	head.add_child(UI.label("%d / %d" % [solved, Seasons.PUZZLES_PER_EVENT], 28, "accent", true))
-	box.add_child(head)
 	var track := Control.new()
 	track.custom_minimum_size.y = 64
 	var color: Color = ev.color
@@ -118,54 +89,54 @@ func _track(solved: int) -> Control:
 		var t := UI.vbox(0)
 		t.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.add_child(UI.label(Seasons.MEDAL_NAMES[m], 22, "text" if solved >= need else "muted", true))
-		t.add_child(UI.label("%d puzzles" % need, 19, "muted"))
+		t.add_child(UI.label("%d/%d" % [mini(solved, need), need], 20, "muted"))
 		cell.add_child(t)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		medals.add_child(cell)
 	box.add_child(medals)
-	var nxt := Seasons.next_threshold(solved, Seasons.EVENT_THRESHOLDS)
-	var hint := "Gold medal won. It's in your trophy case." if nxt == 0 else \
-		"Solve %d more %s for %s." % [nxt - solved, "puzzle" if nxt - solved == 1 else "puzzles", Seasons.MEDAL_NAMES[Seasons.medal_for(nxt, Seasons.EVENT_THRESHOLDS)].to_lower()]
-	box.add_child(UI.wrap_label(hint, 22, "muted"))
 	return UI.card(box, 28, 24)
 
 
-func _puzzle_row(spec: Dictionary, result, running: bool) -> Control:
+func _puzzle_tile(spec: Dictionary, result, running: bool) -> Control:
+	## A picture of the actual puzzle, its name and difficulty colour.
 	var done := typeof(result) == TYPE_DICTIONARY
+	var color: Color = UI.LEVEL_COLORS.get(spec.difficulty, ev.color)
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = 108
-	UI._style_button(b, Th.c.surface, Th.c.text, 22)
-	var row := UI.hbox(18)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 22
-	row.offset_right = -22
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var num := PanelContainer.new()
-	num.add_theme_stylebox_override("panel", Th.pad(Th.box(ev.color if done else Th.c.surface2, 30), 0, 0))
-	num.custom_minimum_size = Vector2(60, 60)
-	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var nl := UI.label("✓" if done else str(spec.index + 1), 26, "text", true, HORIZONTAL_ALIGNMENT_CENTER)
-	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if done:
-		nl.add_theme_color_override("font_color", Color.WHITE)
-	num.add_child(nl)
-	row.add_child(num)
-	var t := UI.vbox(0)
-	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_child(UI.fit(UI.label(spec.title, 28, "text", true)))
-	var kind := "Killer" if spec.kind == "killer" else "Classic"
-	t.add_child(UI.fit(UI.label("%s · %s" % [kind, Stats.DIFF_NAMES.get(spec.difficulty, "")], 22, "muted")))
-	row.add_child(t)
-	if done:
-		row.add_child(UI.label(Stats.fmt_time(int(result.get("time", 0))), 24, "muted", true))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(10, 246)
+	UI._style_button(b, UI.tint(color), Th.c.text, 28)
+	var col := UI.vbox(4)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_top = 16
+	col.offset_left = 8
+	col.offset_right = -8
+	col.offset_bottom = -12
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pz := Seasons.make_puzzle(spec)
+	var cells: PackedInt32Array = pz.get("solution" if done else "puzzle", PackedInt32Array())
+	var pic: Control
+	if spec.kind == "killer":
+		pic = UI.art("cage", 144)
 	else:
-		row.add_child(UI.tex("play" if running else "lock", 34, "accent" if running else "faint"))
-	b.add_child(row)
+		pic = preload("res://ui/mini_board.gd").new().setup(pz.get("puzzle", PackedInt32Array()), cells, 144, color)
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(pic)
+	col.add_child(UI.fit(UI.label(spec.title, 22, "text", true, HORIZONTAL_ALIGNMENT_CENTER)))
+	col.add_child(UI.fit(UI.label(Stats.fmt_time(int(result.get("time", 0))) if done else Stats.DIFF_NAMES.get(spec.difficulty, ""), 20, "muted", false, HORIZONTAL_ALIGNMENT_CENTER)))
+	UI.grow(b, col, 28)
+	b.add_child(col)
+	if done:
+		var ck := UI.art("star", 74)
+		ck.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		ck.offset_left = -70
+		ck.offset_right = 4
+		ck.offset_top = -8
+		ck.offset_bottom = 66
+		b.add_child(ck)
 	UI.press_fx(b)
 	b.disabled = not running
+	b.modulate.a = 1.0 if running or done else 0.5
 	b.pressed.connect(func():
 		Sfx.play("tap")
 		_start({"mode": "event", "key": key, "index": spec.index}))

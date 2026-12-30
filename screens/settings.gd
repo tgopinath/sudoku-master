@@ -5,61 +5,56 @@ extends Control
 func _ready() -> void:
 	var content := UI.tab_screen(self, "settings", "Settings")
 
-	content.add_child(UI.section_title("Profile"))
-	content.add_child(UI.card(_profile_row(), 24, 20))
+	content.add_child(UI.card(_profile_row(), 24, 20, "surface", 30))
 
-	content.add_child(UI.section_title("Appearance"))
 	var ap := UI.vbox(18)
 	ap.add_child(UI.segmented(["light", "dark", "system"], ["Light", "Dark", "Auto"],
 		Settings.get_value("appearance"), func(v): Settings.set_value("appearance", v)))
-	ap.add_child(UI.label("Colour theme", 26, "text"))
 	ap.add_child(_swatches())
 	content.add_child(UI.card(ap, 24, 24))
 
-	content.add_child(UI.section_title("Gameplay"))
 	var gp := UI.vbox(0)
-	gp.add_child(_toggle("Auto-check mistakes", "Wrong digits turn red and count as mistakes.", "auto_check"))
-	gp.add_child(_toggle("Highlight same numbers", "", "highlight_same"))
-	gp.add_child(_toggle("Highlight row, column & box", "", "highlight_area"))
-	gp.add_child(_toggle("Auto-remove notes", "Clear notes when a digit is placed.", "auto_remove_notes"))
-	gp.add_child(_toggle("Show timer", "", "show_timer"))
-	gp.add_child(_toggle("Warm-up before each puzzle", "Three quick tasks to get your eye in. You can skip any time.", "warmup"))
-	gp.add_child(_toggle("Letter Sudoku", "Play with the letters A to I instead of 1 to 9. Same puzzles, same rules.", "letters"))
+	gp.add_child(_toggle("Auto-check", "check", Color("2fc77f"), "auto_check"))
+	gp.add_child(_toggle("Match numbers", "target", Color("f4505e"), "highlight_same"))
+	gp.add_child(_toggle("Highlight lines", "grid", Color("2f7bff"), "highlight_area"))
+	gp.add_child(_toggle("Tidy notes", "pencil", Color("ff9d1c"), "auto_remove_notes"))
+	gp.add_child(_toggle("Timer", "timer", Color("19b8b0"), "show_timer"))
+	gp.add_child(_toggle("Warm-up", "flame", Color("ff7a1a"), "warmup"))
+	gp.add_child(_toggle("Letters A–I", "ABC", Color("8457f5"), "letters"))
 	content.add_child(UI.card(gp, 28, 8))
 
-	content.add_child(UI.section_title("Controls"))
 	var ct := UI.vbox(16)
-	ct.add_child(UI.label("Keypad layout", 26, "text"))
-	ct.add_child(UI.segmented(["row", "grid"], ["Single row", "3×3 grid"], Settings.get_value("keypad"),
+	ct.add_child(UI.segmented(["row", "grid"], ["1–9 row", "3×3 keypad"], Settings.get_value("keypad"),
 		func(v): Settings.set_value("keypad", v); Router.rebuild_current()))
-	ct.add_child(_toggle("Left-handed layout", "Mirror the toolbar and keypad.", "left_handed"))
+	ct.add_child(_toggle("Left-handed", "back", Color("6a7385"), "left_handed"))
 	content.add_child(UI.card(ct, 28, 20))
 
-	content.add_child(UI.section_title("Accessibility"))
 	var ac := UI.vbox(16)
-	ac.add_child(UI.label("Text size", 26, "text"))
 	var cur: float = Settings.get_value("font_scale")
-	ac.add_child(UI.segmented(Settings.FONT_SCALES, ["S", "M", "L", "XL"], cur,
-		func(v): Settings.set_value("font_scale", v)))
+	var sizes := UI.segmented(Settings.FONT_SCALES, ["A", "A", "A", "A"], cur,
+		func(v): Settings.set_value("font_scale", v))
+	for k in 4:   # each option shows its own size
+		var opt: Button = sizes.get_child(0).get_child(k)
+		opt.add_theme_font_size_override("font_size", 22 + k * 8)
+		opt.tooltip_text = ["Small", "Medium", "Large", "Extra large"][k]
+	ac.add_child(sizes)
 	content.add_child(UI.card(ac, 28, 20))
 
-	content.add_child(UI.section_title("Sound & feel"))
 	var sf := UI.vbox(0)
-	sf.add_child(_toggle("Sound effects", "", "sound"))
-	sf.add_child(_toggle("Haptic feedback", "Vibrate on taps and mistakes.", "haptics"))
+	sf.add_child(_toggle("Sound", "play", Color("ff7fb2"), "sound"))
+	sf.add_child(_toggle("Vibration", "bolt", Color("ffb020"), "haptics"))
 	content.add_child(UI.card(sf, 28, 8))
 
-	content.add_child(UI.section_title("More"))
 	var more := UI.vbox(0)
 	more.add_child(UI.nav_row("info" if false else "bulb", "How to play", func():
 		Router.show_overlay(preload("res://ui/onboarding.gd").new())))
 	more.add_child(UI.nav_row("trophy", "Achievements", func(): Router.go("achievements"),
 		"%d/%d" % [Achievements.unlocked_count(), Achievements.LIST.size()]))
-	more.add_child(UI.nav_row("bag", "Store · Remove ads", func(): Router.go("store")))
-	more.add_child(UI.nav_row("restart", "Reset all progress", _confirm_reset))
+	more.add_child(UI.nav_row("bag", "Store", func(): Router.go("store")))
+	more.add_child(UI.nav_row("restart", "Reset progress", _confirm_reset))
 	content.add_child(UI.card(more, 12, 8))
 
-	var ver := UI.label("Sudoku Master %s · Made with Godot Engine" % ProjectSettings.get_setting("application/config/version"), 21, "faint", false, HORIZONTAL_ALIGNMENT_CENTER)
+	var ver := UI.label("Sudoku Master %s" % ProjectSettings.get_setting("application/config/version"), 21, "faint", false, HORIZONTAL_ALIGNMENT_CENTER)
 	content.add_child(ver)
 
 
@@ -71,12 +66,11 @@ func _profile_row() -> Control:
 	var picker := preload("res://ui/avatar_picker.gd")
 	var id: String = picker.current()
 	var row := UI.hbox(22)
-	row.add_child(picker.make(id, 112, true))
+	row.add_child(picker.make(id, 132, true))
 	var t := UI.vbox(2)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	t.add_child(UI.fit(UI.label("Avatar · " + Profile.name_of(id), 29, "text", true)))
-	t.add_child(UI.wrap_label("Shown on Home. %d to choose from." % Profile.AVATARS.size(), 22, "muted"))
+	t.add_child(UI.fit(UI.label(Profile.name_of(id), 34, "text", true)))
 	row.add_child(t)
 	var change := UI.button("Change", "secondary", 24)
 	change.custom_minimum_size = Vector2(150, 72)
@@ -86,8 +80,26 @@ func _profile_row() -> Control:
 	return row
 
 
-func _toggle(title: String, sub: String, key: String) -> Control:
-	return UI.setting_row(title, sub, UI.switch(bool(Settings.get_value(key)), func(on): Settings.set_value(key, on)))
+func _toggle(title: String, icon_name: String, color: Color, key: String) -> Control:
+	var row := UI.hbox(20)
+	row.custom_minimum_size.y = 92
+	if icon_name == "ABC":
+		var p := UI.icon_chip("grid", color)
+		p.get_child(0).free()
+		p.add_theme_stylebox_override("panel", Th.box(color, 16))
+		var l := UI.white("A", 32)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		p.add_child(l)
+		row.add_child(p)
+	else:
+		row.add_child(UI.icon_chip(icon_name, color))
+	var t := UI.fit(UI.label(title, 29, "text"))
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(t)
+	var sw := UI.switch(bool(Settings.get_value(key)), func(on): Settings.set_value(key, on))
+	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(sw)
+	return row
 
 
 func _swatches() -> Control:

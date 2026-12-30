@@ -10,20 +10,21 @@ func _ready() -> void:
 
 	var n := Achievements.unlocked_count()
 	var total := Achievements.LIST.size()
-	var head := UI.vbox(12)
-	var row := UI.hbox()
-	var l := UI.label("%d of %d unlocked" % [n, total], 30, "text", true)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	row.add_child(UI.label("%d%%" % int(100.0 * n / total), 30, "accent", true))
-	head.add_child(row)
-	head.add_child(UI.progress_bar(float(n) / total, "accent", 14))
-	head.add_child(UI.wrap_label("Each achievement rewards free hints.", 22, "muted"))
-	content.add_child(UI.card(head, 28, 24))
-
-	content.add_child(UI.section_title("Medals"))
+	var row := UI.hbox(26)
+	row.add_child(UI.ring(float(n) / total, 210, Color("ffb020"), 18, Color(Th.c.text, 0.1)).with(UI.art("trophy", 138)))
+	var t := UI.vbox(8)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_child(UI.label("%d / %d" % [n, total], 52, "text", true))
+	var h := UI.hbox(10)
+	h.add_child(UI.art("bulb", 56))
+	h.add_child(UI.fit(UI.label("Free hints", 25, "muted")))
+	t.add_child(h)
+	row.add_child(t)
+	var card := UI.card(row, 26, 22, "surface", 30)
+	(card.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.tint(Color("ffb020"))
+	content.add_child(card)
 	content.add_child(_medal_case())
-	content.add_child(UI.section_title("Achievements"))
 
 	# Unlocked first, then locked, keeping definition order.
 	var ordered: Array = []
@@ -33,32 +34,51 @@ func _ready() -> void:
 	for a in Achievements.LIST:
 		if not Achievements.is_unlocked(a.id):
 			ordered.append(a)
+	var grid := UI.grid(3, 16)
 	for a in ordered:
-		content.add_child(_row(a))
+		grid.add_child(_badge(a))
+	content.add_child(grid)
 
 
-func _row(a: Dictionary) -> Control:
+const LOOK := {
+	"first_win": ["star", "ffc21a"], "win_easy": ["level2", "19b8b0"], "win_medium": ["level3", "2f7bff"],
+	"win_hard": ["level4", "ff9d1c"], "win_expert": ["level5", "f4505e"], "win_master": ["level6", "8457f5"],
+	"flawless": ["shield", "2fc77f"], "no_help": ["bulb", "ffc21a"], "speed_easy": ["stopwatch", "ff7a59"],
+	"speed_medium": ["bolt", "ffc21a"], "notes_pro": ["pencil", "ffb020"], "daily_1": ["calendar", "f4505e"],
+	"daily_7": ["flame", "ff7a1a"], "weekly_1": ["crown", "ffb020"], "time_attack": ["stopwatch", "2f7bff"],
+	"mistake_free": ["heart", "f4505e"], "quick_2min": ["target", "f4505e"], "wins_10": ["cage", "8457f5"],
+	"wins_50": ["library", "2f7bff"], "wins_100": ["trophy", "ffb020"],
+}
+
+
+func _badge(a: Dictionary) -> Control:
+	## Picture and name; tap to read how to earn it.
 	var got := Achievements.is_unlocked(a.id)
-	var row := UI.hbox(22)
-	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override("panel", Th.pad(Th.box(Color(Th.c.gold, 0.18) if got else Th.c.surface2, 40), 18, 18))
-	badge.add_child(UI.tex("trophy" if got else "lock", 44, "gold" if got else "faint"))
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(badge)
-	var t := UI.vbox(2)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	t.add_child(UI.fit(UI.label(a.title, 28, "text" if got else "muted", true)))
-	t.add_child(UI.wrap_label(a.desc, 22, "muted"))
-	if got:
-		t.add_child(UI.label("Unlocked " + String(Store.section("achievements").get(a.id, "")), 20, "success"))
-	row.add_child(t)
-	var r := UI.vbox(0)
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_child(UI.tex("bulb", 32, "accent" if not got else "faint"))
-	r.add_child(UI.label("+%d" % a.reward, 22, "accent" if not got else "faint", true, HORIZONTAL_ALIGNMENT_CENTER))
-	row.add_child(r)
-	return UI.card(row, 24, 20)
+	var look: Array = LOOK.get(a.id, ["star", "ffb020"])
+	var b := UI.art_card(look[0], a.title, Color(look[1]), func():
+		Router.toast("%s  +%s" % [a.desc, UI.plural(a.reward, "hint")]), "" if got else "+%d" % a.reward, 206, 118)
+	if not got:
+		var pic: TextureRect = b.get_child(0).get_child(0)
+		pic.material = _grey()
+		UI._style_button(b, Th.c.surface, Th.c.text, 30)
+		var tag: PanelContainer = b.get_child(1)
+		tag.add_theme_stylebox_override("panel", Th.pad(Th.box(Th.c.faint.darkened(0.35), 20), 12, 4))
+	var name_label: Label = b.get_child(0).get_child(1)
+	name_label.add_theme_font_size_override("font_size", Settings.fs(21))
+	name_label.add_theme_color_override("font_color", Th.c.text if got else Th.c.muted)
+	return b
+
+
+static var _grey_mat: ShaderMaterial
+
+
+static func _grey() -> ShaderMaterial:
+	## Locked artwork: faded and without colour.
+	if _grey_mat == null:
+		_grey_mat = ShaderMaterial.new()
+		_grey_mat.shader = Shader.new()
+		_grey_mat.shader.code = "shader_type canvas_item; void fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), c.rgb, 0.12), c.a * 0.5); }"
+	return _grey_mat
 
 
 func _medal_case() -> Control:
@@ -70,17 +90,11 @@ func _medal_case() -> Control:
 	var today := DateUtil.today()
 	var p := DateUtil.parts(today)
 	var streak := Seasons.month_streak(Store.section("daily"), p.year, p.month)
-	var nxt := Seasons.next_threshold(streak, Seasons.MONTH_THRESHOLDS)
-	var month_line := "%s: best Daily run %s. " % [DateUtil.month_name(p.month), UI.plural(streak, "day")]
-	month_line += "Gold won!" if nxt == 0 else "%s in a row for %s." % [UI.plural(nxt, "day"),
-		Seasons.MEDAL_NAMES[Seasons.medal_for(nxt, Seasons.MONTH_THRESHOLDS)].to_lower()]
 	var ev := Seasons.active(today)
 	var keys: Array = medals.keys()
 	keys.sort()
 	keys.reverse()
-	if keys.is_empty():
-		box.add_child(UI.wrap_label("No medals yet. Finish seasonal event puzzles, or solve the Daily Sudoku 7, 14 or 21 days in a row in one month.", 23, "muted"))
-	else:
+	if not keys.is_empty():
 		var grid := GridContainer.new()
 		grid.columns = 3
 		grid.add_theme_constant_override("h_separation", 12)
@@ -101,8 +115,37 @@ func _medal_case() -> Control:
 				18, "muted", false, HORIZONTAL_ALIGNMENT_CENTER))
 			grid.add_child(cell)
 		box.add_child(grid)
-	box.add_child(UI.wrap_label(month_line, 22, "muted"))
+	# What can be won right now: three medals each for this month and the event.
+	box.add_child(_goal_row("calendar", streak, Seasons.MONTH_THRESHOLDS, func(): Router.reset_to("daily")))
 	if not ev.is_empty():
-		box.add_child(UI.nav_row("star", ev.name, func(): Router.go("event", {"key": ev.key}),
-			"%d / %d" % [Seasons.event_progress(Store.section("events"), ev.key), Seasons.PUZZLES_PER_EVENT]))
-	return UI.card(box, 24, 22)
+		box.add_child(_goal_row("gift", Seasons.event_progress(Store.section("events"), ev.key), Seasons.EVENT_THRESHOLDS,
+			func(): Router.go("event", {"key": ev.key})))
+	return UI.card(box, 20, 18, "surface", 30)
+
+
+func _goal_row(art_name: String, have: int, goals: Dictionary, cb: Callable) -> Control:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 96
+	UI._style_button(b, Color(0, 0, 0, 0), Th.c.text, 18)
+	var row := UI.hbox(8)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UI.art(art_name, 88))
+	for m in Seasons.MEDALS:
+		var cell := UI.hbox(8)
+		cell.alignment = BoxContainer.ALIGNMENT_CENTER
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var md := preload("res://ui/medal.gd").new()
+		md.setup(m if have >= goals[m] else "", 52)
+		md.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.add_child(md)
+		var cnt := UI.label("%d/%d" % [mini(have, goals[m]), goals[m]], 24, "text" if have >= goals[m] else "muted", true)
+		cnt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cell.add_child(cnt)
+		row.add_child(cell)
+	row.add_child(UI.tex("chevron", 30, "faint"))
+	b.add_child(row)
+	b.pressed.connect(func(): Sfx.play("tap"); cb.call())
+	return b

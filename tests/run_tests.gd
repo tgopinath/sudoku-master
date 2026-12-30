@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless test suite.
 ##   godot --headless --path . --script tests/run_tests.gd
+## TEST_PART=0/3 (then 1/3, 2/3) runs a third of the sections, to split them over processes.
 ## Exit code 0 = all passed.
 
 var passed := 0
@@ -46,7 +47,14 @@ func _init() -> void:
 	quit(1 if failed > 0 else 0)
 
 
+var _n := -1
+
+
 func _section(name: String, f: Callable) -> void:
+	_n += 1
+	var part := OS.get_environment("TEST_PART").split("/")
+	if part.size() == 2 and _n % int(part[1]) != int(part[0]):
+		return
 	var before := failed
 	var t := Time.get_ticks_msec()
 	f.call()

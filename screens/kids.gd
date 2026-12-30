@@ -2,13 +2,6 @@ extends Control
 ## Kids mode level map: five worlds that grow from one missing number to a real
 ## Sudoku. 2 stars on a level opens the next. No ads, no timer, no lives.
 
-const CHEERS := [
-	"Ready for a puzzle? Let's go!",
-	"Every star makes you smarter!",
-	"Tap the glowing level to play.",
-	"You're getting better every day!",
-]
-
 var _current_btn: Control
 
 
@@ -28,54 +21,56 @@ func _ready() -> void:
 
 
 func _header() -> Control:
+	var total := KidsLevels.LEVELS.size() * 3
 	var row := UI.hbox(20)
-	var star := UI.tex("star", 72, "gold")
-	row.add_child(star)
-	var t := UI.vbox(2)
+	row.add_child(UI.art("star", 96))
+	var t := UI.vbox(10)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_child(UI.label("%d of %d stars" % [KidsLevels.total_stars(), KidsLevels.LEVELS.size() * 3], 32, "text", true))
-	t.add_child(UI.wrap_label(CHEERS[randi() % CHEERS.size()], 25, "muted"))
+	t.add_child(UI.label("%d / %d" % [KidsLevels.total_stars(), total], 38, "text", true))
+	t.add_child(UI.progress_bar(float(KidsLevels.total_stars()) / total, "gold", 18))
 	row.add_child(t)
-	return UI.card(row, 28, 24)
+	row.add_child(UI.art("trophy", 96))
+	return UI.card(row, 24, 18)
 
 
 func _world(w: int, cur: int) -> Control:
+	## Picture first. A locked world shows only its picture and how close the child is.
 	var info: Dictionary = KidsLevels.WORLDS[w]
+	var color := Color(info.color)
+	var open := KidsLevels.world_unlocked(w)
 	var col := UI.vbox(16)
-	var head := UI.hbox(14)
-	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(28, 28)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.add_theme_stylebox_override("panel", Th.box(Color(info.color), 14))
-	head.add_child(dot)
-	head.add_child(UI.label("World %d · %s" % [w + 1, info.name], 30, "text", true))
-	col.add_child(head)
-	col.add_child(UI.wrap_label(info.tip, 24, "muted"))
+	var head := UI.hbox(20)
+	var pic := UI.art("world%d" % (w + 1), 190 if open else 150)
+	if not open:
+		pic.modulate = Color(1, 1, 1, 0.5)
+	head.add_child(pic)
+	var t := UI.vbox(10)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_child(UI.fit(UI.label(info.name, 34, "text", true), true))
 	var lv := KidsLevels.levels_in(w)
-	if KidsLevels.world_unlocked(w):
-		col.add_child(UI.label("%d of %d levels passed" % [KidsLevels.passed_in(w), lv.size()], 23, "muted", true))
-	else:
-		# Locked world: say exactly what opens it, and how close the child is.
-		var need: int = info.need
-		var have := mini(KidsLevels.passed_in(w - 1), need)
-		var req := UI.hbox(12)
-		var lock := UI.tex("lock", 34, "muted")
-		lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		req.add_child(lock)
-		req.add_child(UI.wrap_label("Pass %d levels in %s to open (%d of %d)" % [need, KidsLevels.WORLDS[w - 1].name, have, need], 24, "text"))
-		col.add_child(req)
-		col.add_child(UI.progress_bar(float(have) / need, "success", 12))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
-	for i in lv:
-		grid.add_child(_level_button(i, cur, Color(info.color)))
-	col.add_child(grid)
-	var card := UI.card(col, 24, 24)
-	var sb: StyleBoxFlat = card.get_theme_stylebox("panel")
-	sb.border_width_left = 10
-	sb.border_color = Color(info.color)
+	var need: int = lv.size() if open else info.need
+	var have := KidsLevels.passed_in(w) if open else mini(KidsLevels.passed_in(w - 1), need)
+	var row := UI.hbox(12)
+	if not open:
+		row.add_child(UI.art("lock", 48))
+	var bar := UI.progress_bar(float(have) / need, "success", 16)
+	bar.add_theme_stylebox_override("background", Th.box(Color(Th.c.text, 0.12), 8))
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bar)
+	row.add_child(UI.label("%d/%d" % [have, need], 24, "text", true))
+	t.add_child(row)
+	head.add_child(t)
+	col.add_child(head)
+	if open:
+		var grid := UI.grid(4, 16)
+		for i in lv:
+			grid.add_child(_level_button(i, cur, color))
+		col.add_child(grid)
+	var card := UI.card(col, 22, 20, "surface", 32)
+	(card.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.tint(color, 0.24 if open else 0.12)
 	return card
 
 
@@ -87,7 +82,7 @@ func _level_button(i: int, cur: int, color: Color) -> Control:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(120, 140)
 	b.disabled = not open
-	var bg: Color = color.lightened(0.55) if open else Th.c.surface2
+	var bg: Color = color.lightened(0.55) if open else Color(Th.c.text, 0.08)
 	UI._style_button(b, bg, Color("1d2433"), 28, 5 if i == cur else 0, Color("1d2433"))
 	var v := UI.vbox(4)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

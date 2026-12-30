@@ -20,6 +20,7 @@ func _draw() -> void:
 	var c := Vector2(w / 2.0, size.y - r - 2.0)
 	var col: Color = Seasons.MEDAL_COLORS.get(medal, Th.c.faint)
 	if medal == "":
+		c.y = size.y / 2.0
 		# Not won yet: dashed outline disc, no ribbon.
 		draw_arc(c, r, 0, TAU, 40, Color(Th.c.faint, 0.9), maxf(2.0, r * 0.1), true)
 		_star(c, r * 0.5, Color(Th.c.faint, 0.6))
