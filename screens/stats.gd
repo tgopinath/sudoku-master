@@ -57,7 +57,7 @@ func _rebuild() -> void:
 
 
 func _chips() -> Control:
-	var sc := ScrollContainer.new()
+	var sc: ScrollContainer = preload("res://ui/smooth_scroll.gd").new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.custom_minimum_size.y = 80
 	sc.get_h_scroll_bar().modulate.a = 0.0

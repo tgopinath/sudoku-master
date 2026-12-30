@@ -207,7 +207,7 @@ static func app_bar(title: String, on_back: Callable, right: Array = []) -> Cont
 
 
 static func scroll(child: Control) -> ScrollContainer:
-	var s := ScrollContainer.new()
+	var s: ScrollContainer = preload("res://ui/smooth_scroll.gd").new()
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s.follow_focus = false
