@@ -1,5 +1,5 @@
 extends Control
-## Main menu: daily hero, continue, new game, kids, event and challenge tiles.
+## Main menu: continue, new game, kids and challenge tiles.
 
 const AvatarPicker := preload("res://ui/avatar_picker.gd")
 
@@ -11,13 +11,11 @@ func _ready() -> void:
 	store.pressed.connect(func(): Sfx.play("tap"); Router.go("store"))
 	var content := UI.tab_screen(self, "home", "Sudoku Master", [trophy, store, _avatar_button()])
 
-	content.add_child(_daily_card())
 	var saved := Store.section("current_game")
 	if saved.has("puzzle"):
 		content.add_child(_continue_card(saved))
 	content.add_child(_new_game_button())
 	content.add_child(_kids_card())
-	content.add_child(_event_card())
 
 	var grid := UI.grid(2, 20)
 	grid.add_child(UI.art_card("bolt", "Quick", Color("ffc21a"), func(): _start({"mode": "quick"})))
@@ -63,46 +61,12 @@ static func _thousands(n: int) -> String:
 	return s + out
 
 
-func _event_card() -> Control:
-	## The running seasonal event (or when the next one starts).
-	var today := DateUtil.today()
-	var ev := Seasons.active(today)
-	if ev.is_empty():
-		var nx := Seasons.upcoming(today)
-		if nx.is_empty():
-			return Control.new()
-		var days := Seasons.days_between(today, nx.start)
-		return UI.nav_row("star", "Next event: " + String(nx.name), func():
-			Router.toast("%s starts in %s." % [nx.name, UI.plural(days, "day")]), "in " + UI.plural(days, "day"))
-	var solved := Seasons.event_progress(Store.section("events"), ev.key)
-	var left := Seasons.days_between(today, ev.end)
-	var h := UI.hero(ev.color.lightened(0.08), ev.color.darkened(0.25), 236, func(): Router.go("event", {"key": ev.key}), event_picture(ev, 190), 190)
-	h[1].add_child(UI.pill("Last day" if left == 0 else UI.plural(left, "day") + " left", Color(1, 1, 1, 0.22), Color.WHITE, 20, "timer"))
-	h[1].add_child(UI.fit(UI.white(ev.name, 32), true))
-	h[1].add_child(_dots(solved, Seasons.PUZZLES_PER_EVENT))
-	return h[0]
-
-
 static func event_picture(ev: Dictionary, px: int) -> Control:
 	if ev.get("id", "") == "winter":
 		return UI.art("gift", px)
 	var a := preload("res://ui/event_art.gd").new()
 	a.setup(ev, px)
 	return a
-
-
-func _dots(n: int, total: int) -> Control:
-	## Progress as a row of dots; every fourth one is a medal.
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(10, 26)
-	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.draw.connect(func():
-		var step := minf(30.0, c.size.x / total)
-		for k in total:
-			var big := (k + 1) % 4 == 0
-			c.draw_circle(Vector2(step * (k + 0.5), 13), 11.0 if big else 7.0, Color(1, 1, 1, 1.0 if k < n else 0.32), true, -1.0, true))
-	return c
 
 
 func _new_game_button() -> Button:
@@ -199,60 +163,6 @@ func _kids_card() -> Control:
 	h[1].add_child(UI.spacer(2))
 	h[1].add_child(UI.pill("Level %d" % (KidsLevels.current_level() + 1), Color.WHITE, Color("4527c9"), 28, "play"))
 	return h[0]
-
-
-func _daily_card() -> Control:
-	var today := DateUtil.today()
-	var rec: Dictionary = Store.section("daily").get(today, {})
-	var p := DateUtil.parts(today)
-	var a: Color = Th.c.accent
-	var open := func():
-		if rec.is_empty():
-			_start({"mode": "daily", "key": today})
-		else:
-			Router.reset_to("daily")
-	var h := UI.hero(a.lightened(0.06), a.darkened(0.32), 330, open, UI.art("hero", 330), 330)
-	var top := UI.hbox(10)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(UI.pill("Daily", Color(1, 1, 1, 0.2), Color.WHITE, 22, "calendar"))
-	var streak := Stats.current_daily_streak()
-	if streak > 0:
-		top.add_child(UI.art("flame", 46))
-		top.add_child(UI.white(str(streak), 30))
-	h[1].add_child(top)
-	h[1].add_child(UI.white("%s %d" % [DateUtil.month_name(p.month).substr(0, 3), p.day], 58))
-	if rec.is_empty():
-		var lv := UI.hbox(12)
-		lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var d := PuzzleBank.daily_difficulty(today)
-		lv.add_child(_level_bars(Stats.DIFFICULTIES.find(d)))
-		lv.add_child(UI.white(Stats.DIFF_NAMES[d], 25, false))
-		h[1].add_child(lv)
-		h[1].add_child(UI.spacer(4))
-		h[1].add_child(UI.pill("Play", Color.WHITE, a.darkened(0.15), 30, "play"))
-	else:
-		var st := UI.hbox(4)
-		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for k in 3:
-			var s := UI.art("star", 62)
-			s.modulate = Color.WHITE if k < int(rec.get("stars", 1)) else Color(0.2, 0.25, 0.5, 0.45)
-			st.add_child(s)
-		h[1].add_child(st)
-		h[1].add_child(UI.white("Solved ✓", 26))
-	return h[0]
-
-
-func _level_bars(n: int) -> Control:
-	## Difficulty as rising bars, like signal strength.
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(66, 32)
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.draw.connect(func():
-		for k in 6:
-			var bh := 10.0 + k * 4.4
-			c.draw_style_box(Th.box(Color(1, 1, 1, 1.0 if k <= n else 0.3), 3), Rect2(k * 11.0, 32.0 - bh, 7.0, bh)))
-	return c
 
 
 func _continue_card(saved: Dictionary) -> Control:
