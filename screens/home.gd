@@ -208,11 +208,14 @@ func pick_difficulty(mode: String) -> void:
 	var grid := UI.grid(3 if mode == "killer" else 2, 16)
 	for d in levels:
 		var best: int = Stats.of(d).best_time if mode != "killer" else 0
+		var badge := Stats.fmt_time(best) if best > 0 else ""
+		if mode == "time_attack":
+			badge = "%d min" % int(GameSession.TIME_LIMITS[d] / 60)
 		var look: String = d if mode != "killer" else {"easy": "easy", "medium": "hard", "hard": "master"}[d]
 		grid.add_child(UI.art_card(UI.level_art(look), Stats.DIFF_NAMES[d], UI.LEVEL_COLORS[look], func():
 			if sheet_ref[0]:
 				sheet_ref[0].close()
-			_start({"mode": mode, "difficulty": d}), Stats.fmt_time(best) if best > 0 else "", 200, 132))
+			_start({"mode": mode, "difficulty": d}), badge, 200, 132))
 	col.add_child(grid)
 	sheet_ref[0] = Router.sheet(Stats.MODE_NAMES[mode] if mode != "classic" else "Choose difficulty", col)
 

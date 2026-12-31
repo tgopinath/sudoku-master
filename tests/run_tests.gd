@@ -262,6 +262,11 @@ func _test_session_modes() -> void:
 	ok(mf.finished_flag and not mf.won, "mistake-free ends on first mistake")
 	var ta := GameSession.create(p, s, "easy", "time_attack")
 	ok(ta.time_limit > 0, "time attack has a limit")
+	var bt := GameSession.create(p, s, "beginner", "time_attack")
+	ok(bt.time_limit >= bt.empty_count() * 15.0, "beginner time attack leaves 15 s or more per empty cell")
+	var old := bt.to_dict()
+	old["time_limit"] = 300.0
+	ok(GameSession.from_dict(old).time_limit == bt.time_limit, "a saved short clock is extended")
 	ta.input(2, 4, false)
 	ok(ta.time_bonus == 5.0, "correct entry adds bonus time")
 	ta.tick(ta.time_limit + 6.0)

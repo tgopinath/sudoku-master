@@ -37,6 +37,12 @@ var _undo: Array = []                # each entry: Array of [i, old_v, old_n, ne
 var _redo: Array = []
 
 
+## Time Attack clock in seconds, before the 5 s earned per right digit.
+## Beginner allows about 25 s for each of its ~40 empty cells.
+const TIME_LIMITS := {"beginner": 900.0, "easy": 1080.0, "medium": 1500.0, "hard": 2100.0,
+	"expert": 2700.0, "master": 3600.0}
+
+
 static func create(p: PackedInt32Array, s: PackedInt32Array, diff: String, game_mode: String) -> GameSession:
 	var g := GameSession.new()
 	g.puzzle = p.duplicate()
@@ -50,8 +56,7 @@ static func create(p: PackedInt32Array, s: PackedInt32Array, diff: String, game_
 		"mistake_free":
 			g.max_mistakes = 1
 		"time_attack":
-			g.time_limit = {"beginner": 300.0, "easy": 420.0, "medium": 720.0, "hard": 1080.0,
-				"expert": 1500.0, "master": 1800.0}.get(diff, 600.0)
+			g.time_limit = TIME_LIMITS.get(diff, 1200.0)
 	return g
 
 
@@ -425,6 +430,8 @@ static func from_dict(d: Dictionary) -> GameSession:
 	g.key = d.get("key", "")
 	g.elapsed = float(d.get("elapsed", 0.0))
 	g.time_limit = float(d.get("time_limit", 0.0))
+	if g.time_limit > 0:   # games saved with the older, shorter clocks get the new one
+		g.time_limit = maxf(g.time_limit, TIME_LIMITS.get(g.difficulty, 0.0))
 	g.time_bonus = float(d.get("time_bonus", 0.0))
 	g.mistakes = int(d.get("mistakes", 0))
 	g.max_mistakes = int(d.get("max_mistakes", 3))
