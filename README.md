@@ -104,13 +104,12 @@ seasonal events, medals and avatars. See [docs/TESTING.md](docs/TESTING.md).
 ## Build for Android
 
 ```bash
-tools/export_android.sh        # signed release APK → build/SudokuMaster.apk
-tools/export_android.sh aab    # Play Store bundle → build/SudokuMaster.aab (Gradle)
+KEYS_DIR=~/path/to/android-signing-keys tools/export_android.sh        # signed release APK → build/SudokuMaster.apk
+KEYS_DIR=~/path/to/android-signing-keys tools/export_android.sh aab    # Play Store bundle → build/SudokuMaster.aab (Gradle)
 ```
 
-Signing uses `keystore/upload.keystore`, with its credentials in
-`keystore/upload.properties`. Both are git-ignored. **Back them up.** Without them you
-can't publish updates under the same signature.
+Signing uses `sudoku-master.keystore` from the private keys repo; `KEYS_DIR` is your clone of it.
+Never copy the key into this repo.
 
 Install on a device: `adb install -r build/SudokuMaster.apk`
 
