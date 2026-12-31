@@ -31,6 +31,10 @@ Achievements="*res://autoload/achievements.gd"
 Router="*res://autoload/router.gd"
 Baniantree="*res://autoload/baniantree.gd"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/baniantree_update/plugin.cfg")
+
 [display]
 
 window/size/viewport_width=720
