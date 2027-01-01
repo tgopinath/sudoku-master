@@ -24,6 +24,7 @@ func _ready() -> void:
 	_build_fonts()
 	refresh()
 	Settings.changed.connect(_on_setting)
+	Lang.changed.connect(func(_c): theme_changed.emit())
 
 
 func _on_setting(key: String) -> void:
@@ -49,6 +50,9 @@ func _build_fonts() -> void:
 	dig.font_names = names
 	dig.font_weight = 500
 	font_digits = dig
+	Lang.hook(font)
+	Lang.hook(font_bold, 0.5)
+	Lang.hook(font_digits)
 
 
 func accent_color() -> Color:

@@ -6,6 +6,8 @@ func _ready() -> void:
 	var content := UI.tab_screen(self, "settings", "Settings")
 
 	content.add_child(UI.card(_profile_row(), 24, 20, "surface", 30))
+	content.add_child(UI.card(UI.nav_row("globe", "Language", preload("res://ui/language_sheet.gd").open,
+		Lang.current_name()), 12, 8))
 
 	var ap := UI.vbox(18)
 	ap.add_child(UI.segmented(["light", "dark", "system"], ["Light", "Dark", "Auto"],

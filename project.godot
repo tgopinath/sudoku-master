@@ -21,6 +21,7 @@ boot_splash/bg_color=Color(0.184, 0.38, 0.86, 1)
 
 [autoload]
 
+Lang="*res://lang/lang.gd"
 Store="*res://autoload/store.gd"
 Settings="*res://autoload/settings.gd"
 Monetization="*res://autoload/monetization.gd"
@@ -61,3 +62,7 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 2d/snap/snap_2d_transforms_to_pixel=false
+
+[internationalization]
+
+rendering/root_node_layout_direction=1
